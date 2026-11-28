@@ -26,7 +26,7 @@ export interface GrammarCorrectionResult {
   targetPhrase: string;
   spokenReply: string;
   nextQuestion: string;
-  engineUsed: "ON_DEVICE_NANO" | "CLOUD_GEMINI_FLASH";
+  engineUsed: "ON_DEVICE_NANO" | "OFFLINE_RESILIENCE_CORE" | "CLOUD_GEMINI_FLASH";
   latencyMs: number;
   isOfflineFallback: boolean;
   modelIdentifier: string;
@@ -46,7 +46,7 @@ export interface HybridInferenceOptions {
   subCategory?: string;
   starterQuestions?: string[];
   drillModeEnabled: boolean;
-  orderedKeyPool: string[];
+  orderedKeyPool?: string[];
   selectedModel: string;
   modeSetting: "auto" | "nano_only" | "cloud_only";
   simulateOffline: boolean;
@@ -565,12 +565,10 @@ async function executeOnDeviceInference(
     targetPhrase: targetPhrase || correction,
     spokenReply,
     nextQuestion,
-    engineUsed: "ON_DEVICE_NANO",
+    engineUsed: "OFFLINE_RESILIENCE_CORE",
     latencyMs: latency,
     isOfflineFallback: isFallback,
-    modelIdentifier: win?.ai?.languageModel
-      ? "Gemini Nano (Chrome Built-in Prompt API)"
-      : "Local Offline Resilience NLP Core",
+    modelIdentifier: "Local Offline Resilience NLP Core",
   };
 }
 
@@ -696,7 +694,7 @@ Respond strictly with a JSON object matching this schema:
         isOfflineFallback: false,
         modelIdentifier: isLocalDevice
           ? "Firebase AI Logic (On-Device Gemini Nano)"
-          : `Firebase AI Logic (Cloud ${selectedModel || "gemini-1.5-flash"})`,
+          : `Firebase AI Logic (Cloud ${cloudModelName})`,
       };
     }
     } catch (sdkErr: any) {
@@ -721,7 +719,6 @@ Respond strictly with a JSON object matching this schema:
           scenario: richScenario || scenario,
           drillModeEnabled,
           conversationHistory,
-          apiKeys: orderedKeyPool,
           selectedModel: selectedModel || "gemini-2.5-flash",
         }),
       });
@@ -740,7 +737,7 @@ Respond strictly with a JSON object matching this schema:
             engineUsed: "CLOUD_GEMINI_FLASH",
             latencyMs: latency,
             isOfflineFallback: false,
-            modelIdentifier: `Firebase / Cloud Gemini (${data.modelUsed || "gemini-2.5-flash"})`,
+            modelIdentifier: `Firebase / Cloud Gemini (${data.modelIdentifier || data.modelUsed || "gemini-2.5-flash"})`,
           };
         }
       } else {

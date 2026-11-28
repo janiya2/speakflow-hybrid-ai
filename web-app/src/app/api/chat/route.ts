@@ -50,7 +50,6 @@ export async function POST(req: NextRequest) {
       scenario = "",
       drillModeEnabled = true,
       conversationHistory = [],
-      apiKeys = [],
       selectedModel = "",
     } = await req.json();
 
@@ -58,19 +57,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Spoken text is required" }, { status: 400 });
     }
 
-    // Build deduplicated server + rotated key pool
+    // Build deduplicated server-only key pool (never trust or log client-submitted secrets)
     const keySet = new Set<string>();
     const envPrimary = process.env.GEMINI_API_KEY?.trim();
-    const envPublic = process.env.NEXT_PUBLIC_GEMINI_API_KEY?.trim();
     if (envPrimary && envPrimary.length > 10) keySet.add(envPrimary);
-    if (envPublic && envPublic.length > 10) keySet.add(envPublic);
-    if (Array.isArray(apiKeys)) {
-      for (const k of apiKeys) {
-        if (typeof k === "string" && k.trim().length > 10) {
-          keySet.add(k.trim());
-        }
-      }
-    }
     const candidateKeys = Array.from(keySet);
     if (candidateKeys.length === 0) {
       return NextResponse.json(

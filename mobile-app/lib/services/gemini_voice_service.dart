@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_vertexai/firebase_vertexai.dart';
+import 'package:firebase_ai/firebase_ai.dart';
 import '../models/coach_persona.dart';
 import 'web_speech_bridge.dart' as web_speech;
 import 'language_pack_20.dart';
@@ -17,7 +18,7 @@ class GrammarCorrection {
   final String modelUsed;
   final String targetPhrase;
   final String nextQuestion;
-  final String engineUsed; // 'ON_DEVICE_NANO' or 'CLOUD_GEMINI_2.5_FLASH'
+  final String engineUsed; // 'ON_DEVICE_NANO', 'OFFLINE_RESILIENCE_CORE', or 'CLOUD_GEMINI_2.5_FLASH'
   final int latencyMs;
   final bool isOfflineFallback;
 
@@ -38,6 +39,9 @@ class GrammarCorrection {
 
 class GeminiVoiceService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  static const MethodChannel _androidHybridChannel =
+      MethodChannel('com.innoxpert.speakflow/hybrid_ai');
+
   // Dynamically populated from Firestore 'lang_settings/ai_config' or environment
   String? _apiKey;
   List<String> _fallbackKeys = [];
@@ -46,10 +50,9 @@ class GeminiVoiceService {
   bool _drillModeEnabled = true;
   bool simulateOffline = false;
   String hybridMode = 'auto'; // 'auto', 'nano_only', 'cloud_only'
-  // Official Firebase AI Logic API (firebasevertexai.googleapis.com)
-  // For mobile platforms (Android/iOS) with App Check integrity attestation.
-  // On web, direct Gemini 2.5 Flash operates with sub-600ms real-time latency.
-  static bool _isFirebaseVertexAiAvailable = !kIsWeb;
+
+  // Official Firebase AI Logic SDK (firebase_ai Flutter + com.google.firebase:firebase-ai Android Hybrid Bridge)
+  static bool _isFirebaseAiAvailable = true;
 
   // In-memory key cooldown registry: maps API key string -> cooldown expiry time.
   // When a key encounters HTTP 429 (Rate Limit) or Quota Exceeded, it is placed on a
@@ -113,9 +116,9 @@ class GeminiVoiceService {
       }
     }
 
-    // 3. Genuine AI Phonetic & Pronunciation Assessment (Firebase Vertex AI / Gemini)
+    // 3. Genuine AI Phonetic & Pronunciation Assessment (Official Firebase AI Logic SDK)
     // Evaluates spoken transcript against pronunciation variations, phonetic homophones, and accents
-    if (_isFirebaseVertexAiAvailable) {
+    if (_isFirebaseAiAvailable) {
       try {
         final prompt = '''You are an expert CEFR language pronunciation judge.
 Target Language: $targetLanguage
@@ -127,16 +130,16 @@ Reply strictly with a JSON object in this format:
 {"isMatch": true, "phoneticScore": 85, "cefrLevel": "B1"}
 Do not include any explanation or markdown formatting, just the raw JSON.''';
 
-        final vertexModel = FirebaseVertexAI.instance.generativeModel(
-          model: 'gemini-1.5-flash',
+        final model = FirebaseAI.googleAI().generativeModel(
+          model: 'gemini-2.5-flash',
           generationConfig: GenerationConfig(
             temperature: 0.2,
-            maxOutputTokens: 60,
+            maxOutputTokens: 80,
           ),
         );
 
-        final response = await vertexModel.generateContent([Content.text(prompt)])
-            .timeout(const Duration(milliseconds: 1400));
+        final response = await model.generateContent([Content.text(prompt)])
+            .timeout(const Duration(milliseconds: 2200));
         final text = response.text?.trim() ?? '';
         if (text.isNotEmpty) {
           final jsonStr = text.replaceAll('```json', '').replaceAll('```', '').trim();
@@ -151,7 +154,7 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
       } catch (e) {
         final errStr = e.toString().toLowerCase();
         if (errStr.contains('403') || errStr.contains('disabled') || errStr.contains('not been used')) {
-          _isFirebaseVertexAiAvailable = false;
+          _isFirebaseAiAvailable = false;
         }
         debugPrint('AI Pronunciation Assessment fallback to token overlap: $e');
       }
@@ -183,9 +186,42 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
         words > 20;
 
     if (isComplexScenario) {
-      return 'gemini-3.8-flash';
+      return 'gemini-2.5-flash';
     }
-    return 'gemini-3.5-flash';
+    return 'gemini-2.5-flash-lite';
+  }
+
+  /// Invokes Native Android Firebase AI Logic Hybrid SDK (`com.google.firebase:firebase-ai`)
+  /// using `OnDeviceConfig(InferenceMode.PREFER_ON_DEVICE)` and returns real `inferenceSource`.
+  Future<Map<String, String>?> _invokeAndroidNativeHybrid({
+    required String prompt,
+    String modelName = 'gemini-2.5-flash',
+    String mode = 'PREFER_ON_DEVICE',
+    Duration timeout = const Duration(milliseconds: 3500),
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return null;
+    }
+    try {
+      final res = await _androidHybridChannel
+          .invokeMapMethod<String, dynamic>('generateHybridContent', {
+            'prompt': prompt,
+            'modelName': modelName,
+            'mode': mode,
+          })
+          .timeout(timeout);
+      if (res == null) return null;
+      final text = res['text']?.toString().trim() ?? '';
+      if (text.isEmpty) return null;
+      return {
+        'text': text,
+        'inferenceSource': res['inferenceSource']?.toString() ?? 'IN_CLOUD',
+        'modelName': res['modelName']?.toString() ?? modelName,
+      };
+    } catch (e) {
+      debugPrint('Android Native Firebase AI Hybrid bridge fallback: $e');
+      return null;
+    }
   }
 
   /// Builds the prioritized pool of keys:
@@ -257,13 +293,6 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
       return localFallback;
     }
 
-    if (_apiKey == null || _fallbackKeys.isEmpty) {
-      await initConfig();
-    }
-
-    final keyPool = _buildOrderedKeyPool();
-    if (keyPool.isEmpty) return localFallback;
-
     final prompt = '''
 ${coach.promptPersonality}
 You are starting a live interactive voice practice call in $targetLanguage with a language student.
@@ -279,29 +308,50 @@ TASK:
 - CRITICAL RULE: Speak 100% purely in $targetLanguage native script. DO NOT include any English translations, pronunciations, or brackets. Reply ONLY with the exact words to speak.
 ''';
 
-    // 1. PRIMARY INFERENCE: Firebase Vertex AI SDK (#BuildHybridAI)
-    if (_isFirebaseVertexAiAvailable) {
+    // 1A. NATIVE ANDROID HYBRID BRIDGE (`PREFER_ON_DEVICE` via com.google.firebase:firebase-ai)
+    final nativeOpening = await _invokeAndroidNativeHybrid(
+      prompt: prompt,
+      modelName: 'gemini-2.5-flash',
+      mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
+      timeout: const Duration(milliseconds: 2000),
+    );
+    if (nativeOpening != null && nativeOpening['text']!.isNotEmpty) {
+      debugPrint(
+        'Dynamic Opening Generated via Android Firebase AI Hybrid (${nativeOpening['inferenceSource']}): ${nativeOpening['text']}',
+      );
+      return nativeOpening['text']!.replaceAll('"', '').trim();
+    }
+
+    // 1B. OFFICIAL FIREBASE AI LOGIC DART SDK (Cross-Platform Flutter Web / Mobile)
+    if (_isFirebaseAiAvailable) {
       try {
-        final vertexModel = FirebaseVertexAI.instance.generativeModel(
-          model: 'gemini-1.5-flash',
+        final aiModel = FirebaseAI.googleAI().generativeModel(
+          model: 'gemini-2.5-flash',
           generationConfig: GenerationConfig(
             temperature: 0.85,
             maxOutputTokens: 120,
           ),
         );
-        final vertexResponse = await vertexModel.generateContent([Content.text(prompt)])
-            .timeout(const Duration(milliseconds: 1400));
-        final text = vertexResponse.text?.trim();
+        final aiResponse = await aiModel.generateContent([Content.text(prompt)])
+            .timeout(const Duration(milliseconds: 2000));
+        final text = aiResponse.text?.trim();
         if (text != null && text.isNotEmpty) {
-          debugPrint('Dynamic Opening Generated via Firebase Vertex AI: $text');
+          debugPrint('Dynamic Opening Generated via Firebase AI Logic: $text');
           return text.replaceAll('"', '').trim();
         }
       } catch (e) {
-        _isFirebaseVertexAiAvailable = false;
-        debugPrint('Firebase Vertex AI opening statement failover: $e');
+        final errStr = e.toString().toLowerCase();
+        if (errStr.contains('403') || errStr.contains('disabled') || errStr.contains('not been used')) {
+          _isFirebaseAiAvailable = false;
+        }
+        debugPrint('Firebase AI Logic opening statement failover: $e');
       }
     }
 
+    if (_apiKey == null || _fallbackKeys.isEmpty) {
+      await initConfig();
+    }
+    final keyPool = _buildOrderedKeyPool();
     for (final activeKey in keyPool) {
       try {
         final url = Uri.parse(
@@ -362,43 +412,14 @@ TASK:
   }) async {
     final stopwatch = Stopwatch()..start();
 
-    // RULE 1: IF OFFLINE SIMULATION OR NANO-ONLY MODE IS FORCED -> EXECUTE ON-DEVICE IMMEDIATELY
-    if (simulateOffline || hybridMode == 'nano_only') {
-      return await _executeOnDeviceNanoInference(
-        userSpeech: userSpeech,
-        targetLanguage: targetLanguage,
-        scenarioContext: scenarioContext,
-        topicTitle: topicTitle,
-        category: category,
-        subCategory: subCategory,
-        starterQuestions: starterQuestions,
-        conversationHistory: conversationHistory,
-        stopwatch: stopwatch,
-        isFallback: simulateOffline,
-      );
-    }
+    final activeCoach = coach ?? CoachPersona.defaultCoach;
+    final String correctionTemplate =
+        LanguagePack20.resolve(targetLanguage).correctionPromptTemplate('[exact targetPhrase]');
+    final String historySection = conversationHistory.isNotEmpty
+        ? '\nRECENT CONVERSATION HISTORY (do NOT repeat any prior question or phrase):\n${conversationHistory.join("\n")}\n'
+        : '';
 
-    if (_apiKey == null || _fallbackKeys.isEmpty) {
-      await initConfig();
-    }
-
-    final keyPool = _buildOrderedKeyPool();
-
-    if (keyPool.isNotEmpty) {
-      final activeCoach = coach ?? CoachPersona.defaultCoach;
-      // High-performance active models supported by the API
-      final candidateModels = [
-        'gemini-2.5-flash',
-        'gemini-2.0-flash',
-        'gemini-1.5-flash',
-      ];
-
-      final String correctionTemplate = LanguagePack20.resolve(targetLanguage).correctionPromptTemplate('[exact targetPhrase]');
-      final String historySection = conversationHistory.isNotEmpty
-          ? '\nRECENT CONVERSATION HISTORY (do NOT repeat any prior question or phrase):\n${conversationHistory.join("\n")}\n'
-          : '';
-
-      final prompt = '''
+    final prompt = '''
 ${activeCoach.promptPersonality}
 Conducting a live interactive telephone language practice call in $targetLanguage.
 Topic: ${topicTitle.isNotEmpty ? topicTitle : 'Conversation Practice'}
@@ -441,24 +462,21 @@ Reply ONLY with valid JSON:
 }
 ''';
 
-      // 1. PRIMARY INFERENCE: Official Google Firebase Vertex AI SDK (#BuildHybridAI)
-      if (_isFirebaseVertexAiAvailable) {
-        try {
-          final vertexModel = FirebaseVertexAI.instance.generativeModel(
-            model: 'gemini-1.5-flash',
-            generationConfig: GenerationConfig(
-              responseMimeType: 'application/json',
-              temperature: 0.7,
-              maxOutputTokens: 800,
-            ),
-          );
-          final vertexResponse = await vertexModel.generateContent([Content.text(prompt)])
-              .timeout(const Duration(milliseconds: 1500));
-          final text = vertexResponse.text?.trim();
-          if (text != null && text.isNotEmpty) {
-            final cleanJson = text.replaceAll(RegExp(r'^```json\s*|\s*```$', multiLine: true), '').trim();
+    // RULE 1: IF OFFLINE SIMULATION OR NANO-ONLY MODE IS FORCED
+    if (simulateOffline || hybridMode == 'nano_only') {
+      if (!simulateOffline && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final nativeNano = await _invokeAndroidNativeHybrid(
+          prompt: prompt,
+          modelName: 'gemini-2.5-flash',
+          mode: 'ONLY_ON_DEVICE',
+          timeout: const Duration(milliseconds: 2500),
+        );
+        if (nativeNano != null) {
+          try {
+            final cleanJson = nativeNano['text']!
+                .replaceAll(RegExp(r'^```json\s*|\s*```$', multiLine: true), '')
+                .trim();
             final parsed = jsonDecode(cleanJson);
-            debugPrint('Firebase Vertex AI inference completed in ${stopwatch.elapsedMilliseconds}ms');
             return GrammarCorrection(
               hasCorrection: parsed['hasCorrection'] ?? false,
               original: parsed['original'] ?? '',
@@ -467,19 +485,120 @@ Reply ONLY with valid JSON:
               spokenReply: parsed['spokenReply'] ?? '',
               targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
               nextQuestion: parsed['nextQuestion'] ?? '',
-              modelUsed: 'Firebase Vertex AI (Gemini Flash)',
-              engineUsed: 'CLOUD_GEMINI_2.5_FLASH',
+              modelUsed: 'Firebase AI Hybrid (On-Device Gemini Nano)',
+              engineUsed: 'ON_DEVICE_NANO',
               latencyMs: stopwatch.elapsedMilliseconds,
               isOfflineFallback: false,
             );
-          }
-        } catch (vertexError) {
-          _isFirebaseVertexAiAvailable = false;
-          debugPrint('Firebase Vertex AI SDK failover to multi-key pool: $vertexError');
+          } catch (_) {}
         }
       }
 
-      // 2. RESILIENCE FAILOVER: Multi-key fallback pool
+      return await _executeOnDeviceNanoInference(
+        userSpeech: userSpeech,
+        targetLanguage: targetLanguage,
+        scenarioContext: scenarioContext,
+        topicTitle: topicTitle,
+        category: category,
+        subCategory: subCategory,
+        starterQuestions: starterQuestions,
+        conversationHistory: conversationHistory,
+        stopwatch: stopwatch,
+        isFallback: simulateOffline,
+      );
+    }
+
+    // RULE 2A: NATIVE ANDROID FIREBASE AI LOGIC HYBRID SDK (InferenceMode.PREFER_ON_DEVICE / ONLY_IN_CLOUD)
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final nativeRes = await _invokeAndroidNativeHybrid(
+        prompt: prompt,
+        modelName: 'gemini-2.5-flash',
+        mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
+        timeout: const Duration(milliseconds: 3500),
+      );
+      if (nativeRes != null) {
+        try {
+          final cleanJson = nativeRes['text']!
+              .replaceAll(RegExp(r'^```json\s*|\s*```$', multiLine: true), '')
+              .trim();
+          final parsed = jsonDecode(cleanJson);
+          final bool isLocal = nativeRes['inferenceSource'] == 'ON_DEVICE';
+          debugPrint(
+            'Android Firebase AI Hybrid completed (${nativeRes['inferenceSource']}) in ${stopwatch.elapsedMilliseconds}ms',
+          );
+          return GrammarCorrection(
+            hasCorrection: parsed['hasCorrection'] ?? false,
+            original: parsed['original'] ?? '',
+            correction: parsed['correction'] ?? '',
+            explanation: parsed['explanation'] ?? '',
+            spokenReply: parsed['spokenReply'] ?? 'Great! Tell me more.',
+            targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
+            nextQuestion: parsed['nextQuestion'] ?? '',
+            modelUsed: isLocal
+                ? 'Firebase AI Hybrid (On-Device Gemini Nano)'
+                : 'Firebase AI Hybrid (Cloud Gemini 2.5 Flash)',
+            engineUsed: isLocal ? 'ON_DEVICE_NANO' : 'CLOUD_GEMINI_2.5_FLASH',
+            latencyMs: stopwatch.elapsedMilliseconds,
+            isOfflineFallback: false,
+          );
+        } catch (parseErr) {
+          debugPrint('Android Firebase AI Hybrid JSON parse fallback: $parseErr');
+        }
+      }
+    }
+
+    // RULE 2B: OFFICIAL FIREBASE AI LOGIC DART SDK (Cross-Platform Flutter Web / Mobile)
+    if (_isFirebaseAiAvailable) {
+      try {
+        final aiModel = FirebaseAI.googleAI().generativeModel(
+          model: 'gemini-2.5-flash',
+          generationConfig: GenerationConfig(
+            responseMimeType: 'application/json',
+            temperature: 0.7,
+            maxOutputTokens: 800,
+          ),
+        );
+        final aiResponse = await aiModel.generateContent([Content.text(prompt)])
+            .timeout(const Duration(milliseconds: 3500));
+        final text = aiResponse.text?.trim();
+        if (text != null && text.isNotEmpty) {
+          final cleanJson =
+              text.replaceAll(RegExp(r'^```json\s*|\s*```$', multiLine: true), '').trim();
+          final parsed = jsonDecode(cleanJson);
+          debugPrint('Firebase AI Logic inference completed in ${stopwatch.elapsedMilliseconds}ms');
+          return GrammarCorrection(
+            hasCorrection: parsed['hasCorrection'] ?? false,
+            original: parsed['original'] ?? '',
+            correction: parsed['correction'] ?? '',
+            explanation: parsed['explanation'] ?? '',
+            spokenReply: parsed['spokenReply'] ?? 'Great! Tell me more.',
+            targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
+            nextQuestion: parsed['nextQuestion'] ?? '',
+            modelUsed: 'Firebase AI Logic (Gemini 2.5 Flash)',
+            engineUsed: 'CLOUD_GEMINI_2.5_FLASH',
+            latencyMs: stopwatch.elapsedMilliseconds,
+            isOfflineFallback: false,
+          );
+        }
+      } catch (aiError) {
+        final errStr = aiError.toString().toLowerCase();
+        if (errStr.contains('403') || errStr.contains('disabled') || errStr.contains('not been used')) {
+          _isFirebaseAiAvailable = false;
+        }
+        debugPrint('Firebase AI Logic SDK failover: $aiError');
+      }
+    }
+
+    // RULE 2C: RESILIENCE FAILOVER (Firestore-configured backup pool if SDK unavailable)
+    if (_apiKey == null || _fallbackKeys.isEmpty) {
+      await initConfig();
+    }
+    final keyPool = _buildOrderedKeyPool();
+    if (keyPool.isNotEmpty) {
+      final candidateModels = [
+        'gemini-2.5-flash-lite',
+        'gemini-2.5-flash',
+      ];
       for (final activeKey in keyPool) {
         for (final modelName in candidateModels) {
           try {
@@ -557,8 +676,8 @@ Reply ONLY with valid JSON:
       throw Exception('Cloud-only inference failed: Cloud servers unreachable.');
     }
 
-    // ⚡ Resilience Auto-Fallback to On-Device Gemini Nano
-    debugPrint('⚡ Network timeout or quota reached -> Auto-fallback to On-Device Gemini Nano!');
+    // ⚡ Resilience Auto-Fallback to Local Offline Resilience Core (or Chrome window.ai Nano if available)
+    debugPrint('⚡ Network timeout or quota reached -> Auto-fallback to Local Resilience Engine!');
     return await _executeOnDeviceNanoInference(
       userSpeech: userSpeech,
       targetLanguage: targetLanguage,

@@ -39,9 +39,23 @@ service cloud.firestore {
     // Strict guards prevent privilege escalation (cannot forge role: 'admin')
     match /lang_users/{userId} {
       allow read: if isSignedIn();
-      allow create: if isOwner(userId) && (!('role' in request.resource.data) || request.resource.data.role != 'admin');
+      allow create: if isOwner(userId) &&
+        (!('role' in request.resource.data) || request.resource.data.role != 'admin') &&
+        (!('isVip' in request.resource.data) || request.resource.data.isVip == false) &&
+        (!('isVipMonthly' in request.resource.data) || request.resource.data.isVipMonthly == false) &&
+        (!('subscriptionTier' in request.resource.data) || request.resource.data.subscriptionTier == 'free') &&
+        (!('extraMinutes' in request.resource.data) || request.resource.data.extraMinutes == 0);
       allow update: if (
-        isOwner(userId) && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']) || isAdmin())
+        isOwner(userId) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'role',
+          'isVip',
+          'isVipMonthly',
+          'subscriptionTier',
+          'extraMinutes',
+          'vipExpiresAt',
+          'subscriptionStatus'
+        ]) || isAdmin())
       ) || isAdmin();
       allow delete: if isAdmin();
     }
@@ -50,7 +64,13 @@ service cloud.firestore {
     // Authenticated users can view sessions and create sessions ONLY for their own verified userId
     match /lang_sessions/{sessionId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.durationSeconds is number &&
+        request.resource.data.durationSeconds >= 0 &&
+        request.resource.data.score is number &&
+        request.resource.data.score >= 0 &&
+        request.resource.data.score <= 100;
       allow update, delete: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
     }
 

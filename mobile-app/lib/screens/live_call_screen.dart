@@ -3145,10 +3145,10 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                                 _geminiService.simulateOffline
                                     ? "🛡️ OFFLINE: RESILIENCE NLP CORE [0ms • Local]"
                                     : (_activeCorrection?.engineUsed == 'ON_DEVICE_NANO'
-                                        ? "⚡ ON-DEVICE: GEMINI NANO [${_activeCorrection!.latencyMs}ms • Prompt API]"
+                                        ? "⚡ ON-DEVICE: GEMINI NANO [${_activeCorrection!.latencyMs}ms • ${kIsWeb ? 'Prompt API' : 'Firebase AI Hybrid'}]"
                                         : (_activeCorrection?.engineUsed == 'OFFLINE_RESILIENCE_CORE'
                                             ? "🛡️ OFFLINE: RESILIENCE NLP CORE [${_activeCorrection!.latencyMs}ms • Local]"
-                                            : "☁️ CLOUD: GEMINI 2.5 FLASH [${_activeCorrection != null && _activeCorrection!.latencyMs > 0 ? '${_activeCorrection!.latencyMs}ms' : 'Firebase Vertex AI'}]")),
+                                            : "☁️ CLOUD: GEMINI 2.5 FLASH [${_activeCorrection != null && _activeCorrection!.latencyMs > 0 ? '${_activeCorrection!.latencyMs}ms • ' : ''}Firebase AI Logic]")),
                                 style: TextStyle(
                                   color: (_geminiService.simulateOffline || _activeCorrection?.engineUsed == 'OFFLINE_RESILIENCE_CORE')
                                       ? (_isDarkMode ? const Color(0xFFFCD34D) : const Color(0xFFB45309))
@@ -3171,7 +3171,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                                 });
                                 debugPrint(_geminiService.simulateOffline
                                     ? '🛡️ [Hybrid AI Router] Offline Mode ON -> Using Local Offline Resilience NLP Core'
-                                    : '☁️ [Hybrid AI Router] Offline Mode OFF -> Using Cloud Firebase Vertex AI (Gemini 2.5 Flash)');
+                                    : '☁️ [Hybrid AI Router] Offline Mode OFF -> Using Official Firebase AI Logic Hybrid SDK');
                               },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),

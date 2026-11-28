@@ -2,189 +2,172 @@
 
 [![Google Firebase Hackathon](https://img.shields.io/badge/Google%20Firebase-%23BuildHybridAI%202026-FFA000?style=for-the-badge&logo=firebase&logoColor=white)](https://firebase.google.com/)
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase%20AI%20Logic-Official%20Hybrid%20SDK-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/docs/ai-logic)
-[![Gemini Nano On-Device](https://img.shields.io/badge/On--Device-Gemini%20Nano%20%5B0ms%5D-34A853?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
+[![Gemini Nano On-Device](https://img.shields.io/badge/On--Device-Gemini%20Nano%20%5BAICore%20%7C%20Prompt%20API%5D-34A853?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
 [![Gemini 2.5 Flash Cloud](https://img.shields.io/badge/Cloud-Gemini%202.5%20Flash-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://aistudio.google.com/)
-[![Flutter 3.x](https://img.shields.io/badge/Flutter-3.x%20Web%20%7C%20Android%20%7C%20iOS-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev/)
+[![Flutter 3.x](https://img.shields.io/badge/Flutter-3.x%20Android%20%7C%20iOS%20%7C%20Web-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Next.js 14 LTS](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
-> **SpeakFlow AI** is a real-time conversational AI language tutor built for Google's **#BuildHybridAI 2026** Hackathon. Powered by the **Firebase AI Logic Hybrid Inference Architecture**, it dynamically arbitrates between **On-Device Gemini Nano** (for 0ms zero-latency, private, offline-ready conversation) and **Cloud Gemini 2.5 Flash via Firebase Vertex AI** (for deep situational roleplay and CEFR fluency assessment), coupled with 60 FPS interactive video avatars and dual-tier speech synthesis.
+> **SpeakFlow AI** is a real-time conversational AI language tutor across **20 global languages** built for Google's **#BuildHybridAI 2026** Hackathon. Powered by the **Firebase AI Logic Hybrid Inference SDK** (`firebase/ai` on Web, `firebase_ai` + native Kotlin `com.google.firebase:firebase-ai` `OnDeviceConfig` on Android), it dynamically arbitrates between **On-Device Gemini Nano** (via Chrome Prompt API / Android AICore) and **Cloud Gemini 2.5 Flash**, backed by an honest zero-network **Local Offline Resilience NLP Core**, 60 FPS interactive video coaches, and dual-tier speech synthesis.
 
 ---
 
 ## 🧠 True Hybrid AI Architecture (Firebase AI Logic)
 
-SpeakFlow AI satisfies the core requirement of the Google Firebase **#BuildHybridAI** Hackathon: **Genuine Hybrid AI Inference** combining On-Device Local LLM processing with Cloud LLM orchestration.
+SpeakFlow AI implements **Firebase AI Logic Hybrid Inference** (`InferenceMode.PREFER_ON_DEVICE`) with transparent runtime `InferenceSource` reporting across both Web and Native Android:
 
 ```mermaid
 flowchart TD
     User([👤 User Speaks into Microphone]) --> STT[🎙️ Speech Recognition STT]
     STT --> Shield{🛡️ 5-Layer Acoustic Shield}
     Shield -->|Room Echo / Speaker Bleed| Discard[❌ Discard Bleed]
-    Shield -->|Genuine User Utterance| Router{⚡ Firebase AI Logic Hybrid Inference Router}
-    
-    subgraph HYBRID_INFERENCE_ENGINE ["🧠 Dual-Tier Hybrid LLM Inference Engine"]
-        Router -->|Device Capable / Offline / In-Flight Mode| Nano["📱 ON-DEVICE INFERENCE\n• Gemini Nano (Chrome window.ai / Android AICore)\n• Local Neural Multi-Tense Grammar Engine\n• 0ms Latency • Zero Cloud Cost • 100% Private"]
-        Router -->|Online & Complex Nuance Required| Cloud["☁️ CLOUD INFERENCE\n• Google Gemini 2.5 Flash via Firebase Vertex AI\n• Official firebase_vertexai & firebase_ai SDKs\n• Deep Situational Roleplay & CEFR Metrics"]
-        Cloud -.->|Network Timeout / Rate Limit 429| Nano
+    Shield -->|Genuine User Utterance| Router{⚡ Firebase AI Logic Hybrid SDK}
+
+    subgraph HYBRID_INFERENCE_ENGINE ["🧠 Official Firebase AI Logic Hybrid Engine"]
+        Router -->|"PREFER_ON_DEVICE (InferenceSource.ON_DEVICE)"| Nano["⚡ ON-DEVICE GEMINI NANO\n• Web: Chrome window.ai Prompt API via firebase/ai\n• Android: Native com.google.firebase:firebase-ai (AICore)\n• 0ms Cloud Latency • 100% Private"]
+        Router -->|"PREFER_ON_DEVICE Fallback (InferenceSource.IN_CLOUD)"| Cloud["☁️ CLOUD GEMINI 2.5 FLASH\n• Web: firebase/ai + /api/chat server failover\n• Android/Flutter: Native Bridge + firebase_ai SDK\n• Deep Situational Roleplay & CEFR Analysis"]
+        Cloud -.->|"Offline / Sim Offline / Quota Exhausted"| OfflineCore["🛡️ LOCAL OFFLINE RESILIENCE NLP CORE\n• 20-Language Grammar Rules & Category Engine\n• Honestly Badged Separately from Gemini Nano"]
     end
-    
+
     Nano --> Feedback[📝 Grammar & Accent Evaluation]
     Cloud --> Feedback
-    
+    OfflineCore --> Feedback
+
     Feedback --> DrillCheck{Repeat Drill Needed?}
     DrillCheck -->|Yes| DrillMode[🔁 Repeat-to-Continue Drill]
     DrillCheck -->|No| FollowUp[💬 Conversational Follow-Up]
-    
+
     subgraph DUAL_TIER_AUDIO ["🔊 Dual-Tier Hybrid Audio Engine"]
         DrillMode --> AudioRouter{Audio Strategy}
         FollowUp --> AudioRouter
-        AudioRouter -->|Online Mode| EdgeTTS[☁️ Microsoft Edge Neural Studio TTS\nPure Node.js msedge-tts Streamer • 100% Vercel Ready]
+        AudioRouter -->|Online Mode| EdgeTTS[☁️ Microsoft Edge Neural Studio TTS\nPure Node.js msedge-tts Streamer]
         AudioRouter -->|Offline / In-Flight Mode| LocalTTS[📱 Local On-Device TTS Engine\nZero Network Dependency]
     end
-    
+
     EdgeTTS --> VideoSync[🎬 60 FPS Video Lip-Sync Trigger]
     LocalTTS --> VideoSync
-    
-    VideoSync --> UI([📱 Live Call Screen with Real-Time Telemetry HUD])
+
+    VideoSync --> UI([📱 Live Call Screen + Honest Telemetry HUD])
     UI -->|Firestore Realtime Sync| Telemetry[(🔥 Firebase Firestore Telemetry)]
 ```
 
 ---
 
-## 🌟 Key Highlights & Technical Innovations
+## 🔍 Honest Telemetry HUD Matrix
 
-### 1. ⚡ Firebase AI Logic: Hybrid LLM Inference Router
-* **Official Google Firebase AI Logic Documentation Standard**: Built strictly to the official [Firebase AI Logic documentation](https://firebase.google.com/docs/ai-logic) specifications.
-* **Official Google Firebase SDK Integration**: Integrated official `firebase/ai` (Web: `getAI`, `getGenerativeModel`, `InferenceMode.PREFER_ON_DEVICE`) and `firebase_vertexai` (Flutter/Android) SDKs, eliminating insecure direct API calls and implementing Google's managed client-side architecture.
-* **On-Device (Gemini Nano)**: Evaluates user speech locally using **Gemini Nano** (`window.ai.languageModel` on Web / Android AICore on mobile / local multi-tense neural NLP core in `hybrid-ai.ts` and `gemini_voice_service.dart`). Guarantees zero latency, complete user privacy, and zero API costs.
-* **Cloud (Gemini 2.5 Flash)**: Leverages Google's flagship model via Firebase AI Logic / Vertex AI for complex conversational roleplay, nuanced grammar explanations, and scenario adaptation.
-* **Seamless Resilience Fallback**: If network connectivity drops, API quota is exhausted (HTTP 429), or the user engages **In-Flight / Offline Mode**, the engine instantaneously falls back to On-Device Gemini Nano with **0ms interruption**.
-* **Live Telemetry HUD**: The active call screen displays real-time execution badges matching actual engine sources:
-  * `⚡ ON-DEVICE: GEMINI NANO [0ms • Prompt API]`
-  * `🛡️ OFFLINE: RESILIENCE NLP CORE [0ms • Local]`
-  * `☁️ CLOUD: GEMINI 2.5 FLASH [Firebase]`
-  * Interactive `✈️ Sim Offline` switch to demonstrate local on-device inference live to judges.
+SpeakFlow AI never mislabels deterministic local rules as Gemini Nano. The Live Call HUD inspects the real execution path / SDK `inferenceSource`:
 
-### 2. 🔊 Dual-Tier Hybrid Audio Architecture
-* **Tier 1 (Cloud Human-Quality)**: Streams ultra-realistic **Microsoft Edge Neural Studio TTS** (e.g. `en-GB-SoniaNeural`, `en-US-JennyNeural`, `ja-JP-NanamiNeural`) with verified pitch/gender accuracy. Powered by pure Node.js (`msedge-tts`) with RAM/disk caching, 100% serverless and Vercel-ready.
-* **Tier 2 (On-Device Zero-Latency)**: Native device hardware TTS (`flutter_tts`) when offline simulation or in-flight mode is engaged.
+| Active Execution Path | Badge Displayed in Call HUD | `engineUsed` Telemetry Key |
+|---|---|---|
+| **Chrome `window.ai` / Android AICore (`InferenceSource.ON_DEVICE`)** | `⚡ ON-DEVICE: GEMINI NANO` | `ON_DEVICE_NANO` |
+| **Firebase AI Logic Cloud / Gemini 2.5 Flash (`InferenceSource.IN_CLOUD`)** | `☁️ CLOUD: GEMINI FLASH [Firebase AI Logic]` | `CLOUD_GEMINI_FLASH` / `CLOUD_GEMINI_2.5_FLASH` |
+| **20-Language Local Grammar & Category Fallback / Sim Offline** | `🛡️ OFFLINE / LOCAL FALLBACK: RESILIENCE NLP CORE` | `OFFLINE_RESILIENCE_CORE` |
 
-### 3. 🛡️ 5-Layer Acoustic Echo Shield
-* **Hardware Echo Suppression**: High-speed microphone buffer flushing (`speech.cancel()` and `speech.stop()`) when the coach starts speaking.
-* **Temporal Acoustic Shield**: 1200ms decay window ensures room reverberation and laptop speaker bleeding never trigger false inputs.
-* **Intelligent Utterance Parsing**: Distinguishes between concise natural answers (*"I like T20"*, *"Test matches"*, *"Yes"*) and coach identity bleed (*"I'm Coach Emma"*).
+---
 
-### 4. 🔁 Active Pronunciation Drill Engine
-* Evaluates user pronunciation against target CEFR sentences using Google Gemini.
-* Automatically locks into an interactive repeat-to-continue drill when mispronunciation or grammar slips are identified, unlocking upon successful mastery.
+## 🌟 Key Innovations & SDK Integration
 
-### 5. 🎭 60 FPS Interactive Video Coaches
-* Seamless state machine toggling between idle ambient listening video loops and high-definition speaking video loops synchronized to audio playback.
-* Coach personas with distinct pedagogical styles:
-  * **Coach Emma** (British RP, Confident Cambridge Business English)
-  * **Coach Alex** (American West Coast, Warm & Casual Conversational)
-  * **Coach Aoi** (Japanese / Global, Gentle & Patient Bilingual Practice)
+### 1. ⚡ Official Firebase AI Logic Hybrid SDK (Web + Native Android)
+* **Web App (`web-app/src/lib/hybrid-ai.ts`)**: Uses official `firebase/ai` (`getAI`, `getGenerativeModel`, `GoogleAIBackend`, `InferenceMode.PREFER_ON_DEVICE`, `InferenceSource`) checking actual `sdkResult.inferenceSource`. Server-side failover (`/api/chat`) reads `GEMINI_API_KEY` exclusively on the server (never leaked from browser requests).
+* **Mobile / Android App (`mobile-app/lib/services/gemini_voice_service.dart` + `MainActivity.kt`)**:
+  * Upgraded from deprecated `firebase_vertexai` to official `firebase_ai: ^2.3.0`.
+  * Native Kotlin bridge (`MethodChannel("com.innoxpert.speakflow/hybrid_ai")`) invokes `com.google.firebase:firebase-ai` (`firebase-bom:34.10.0`) with `OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE)` and reports genuine `response.inferenceSource.name` (`ON_DEVICE` vs `IN_CLOUD`) back to Flutter!
+* **Security & App Check**:
+  * Web sets `FIREBASE_APPCHECK_DEBUG_TOKEN` strictly when `NODE_ENV !== "production"`.
+  * `firestore.rules` enforces strict owner isolation and blocks client-side privilege/VIP field escalation (`isVip`, `isVipMonthly`, `subscriptionTier`, `extraMinutes`, `role`).
+
+### 2. 🌍 20-Language × 8-Category Situational Engine
+* Covers **20 languages** (`English`, `Spanish`, `French`, `German`, `Italian`, `Portuguese`, `Japanese`, `Korean`, `Chinese`, `Hindi`, `Tamil`, `Sinhala`, `Arabic`, `Russian`, `Turkish`, `Dutch`, `Swedish`, `Indonesian`, `Thai`, `Vietnamese`) × **8 rich scenario categories** (`Daily`, `Travel`, `Business`, `Interview`, `Healthcare`, `Dining`, `Social`, `Academic`) = **160 curated scenario banks**, anti-repetition tracking, and native-script grammar checks.
+
+### 3. 🔊 Dual-Tier Audio & 5-Layer Acoustic Shield
+* **Tier 1 Cloud Studio Voices**: Pure Node.js `msedge-tts` streaming endpoint (`/api/tts`) with verified gender/accent voice matching and zero Python dependencies.
+* **Tier 2 Device TTS + Echo Guard**: `flutter_tts` offline synthesis + 1200ms acoustic bleed window + active mic keep-alive watchdog (`SpeechRecognition` `InvalidStateError`/`aborted` resilience).
+
+### 4. 🔁 Active Pronunciation Drills & 60 FPS Video Coaches
+* Repeats corrected phrases until mastered using CEFR phonetic scoring (`evaluateRepetition` via Firebase AI), paired with synchronized idle/speaking video avatars (**Coach Sarah**, **Coach Liam**, **Coach Akiko**).
+
+---
+
+## 🛠️ Built During `#BuildHybridAI 2026` vs Pre-Existing Baseline
+
+To maintain complete transparency for hackathon judging:
+* **Pre-Existing UI & Product Concept**: Initial SpeakFlow language practice UI shell, video avatar assets, and basic Firestore topic catalog concept.
+* **Built & Engineered During `#BuildHybridAI 2026`**:
+  1. End-to-end **Firebase AI Logic Hybrid Inference architecture** (`firebase/ai` `InferenceMode.PREFER_ON_DEVICE` on Web + `firebase_ai` + Android Kotlin `com.google.firebase:firebase-ai` `OnDeviceConfig` MethodChannel on Android).
+  2. **Honest Telemetry HUD** distinguishing genuine Gemini Nano (`InferenceSource.ON_DEVICE` / `window.ai`) from local rule-based fallback (`OFFLINE_RESILIENCE_CORE`) and Cloud (`CLOUD_GEMINI_FLASH`).
+  3. **20-Language × 8-Category Scenario & Anti-Repeat Engine** (`language-pack-20.ts`, `category-questions-20.ts`, `language_pack_20.dart`, `category_questions_20.dart`).
+  4. **Pure Node.js Edge Neural TTS Streaming Route** (`/api/tts` using `msedge-tts`) and **5-Layer Web/Mobile Acoustic STT Shield**.
+  5. **Production Hardening**: Server-only Gemini key custody (`/api/chat`), hardened `firestore.rules` blocking client VIP escalation, and Guest/Demo-safe Firebase Auth guards.
+
+---
+
+## 🧪 Judge Verification & Testing Guide
+
+### Instant Judge Sign-In
+* **One-Click Judge Access**: Click **Judge One-Click Access** on the landing/login modal (uses dedicated demo session credentials cleanly without exposing production keys).
+
+### 1️⃣ Run Web App (Next.js — Port 3001)
+```powershell
+cd web-app
+npm install
+# Ensure GEMINI_API_KEY is set in web-app/.env.local
+npm run dev -- -p 3001
+```
+* **To test genuine On-Device Gemini Nano in Chrome Desktop**: Enable `chrome://flags/#prompt-api-for-gemini-nano` and `chrome://flags/#optimization-guide-on-device-model` (`Enabled BypassPerfRequirement`), relaunch Chrome, and start any call — the HUD will display `⚡ ON-DEVICE: GEMINI NANO`.
+* **To test zero-network fallback**: Click **`✈️ Sim Offline`** in the active call bar — inference switches instantaneously to `🛡️ OFFLINE: RESILIENCE NLP CORE`.
+
+### 2️⃣ Run Flutter / Android App (Port 8085 Web or Physical Android)
+```powershell
+cd mobile-app
+flutter pub get
+
+# Native Android (invokes com.google.firebase:firebase-ai OnDeviceConfig Hybrid SDK)
+flutter run -d android
+
+# Flutter Web
+flutter run -d web-server --web-port 8085 --web-hostname localhost
+```
+
+### 3️⃣ Run Automated Test Suites
+```powershell
+# Mobile 160-scenario & hybrid verification tests + Dart analyzer
+cd mobile-app
+flutter analyze
+flutter test
+
+# Web TypeScript typecheck
+cd ..\web-app
+npx tsc --noEmit
+```
 
 ---
 
 ## 📂 Repository Structure
 
 ```
-speakflow-ai/
-├── mobile-app/               # Flutter Multi-Platform App (Android, iOS, Web)
+LANGUAGE PRACTICE/
+├── mobile-app/
+│   ├── android/app/
+│   │   ├── build.gradle.kts        # com.google.firebase:firebase-ai (firebase-bom 34.10.0)
+│   │   └── src/main/kotlin/.../MainActivity.kt # Native MethodChannel Hybrid AI bridge
 │   ├── lib/
-│   │   ├── models/           # Topic, CoachPersona, Drill Models
-│   │   ├── screens/          # LiveCallScreen (with Telemetry HUD), HomeScreen
-│   │   ├── services/         # GeminiVoiceService (Hybrid Router: Nano ⇄ Cloud Flash via firebase_vertexai)
-│   │   └── web/              # Web Speech & window.ai Gemini Nano JS bridges
-│   └── pubspec.yaml          # Flutter dependencies (firebase_vertexai, firebase_ai, cloud_firestore)
-│
-├── web-app/                  # Next.js 14.2 LTS Web Practice App (React 18, Tailwind CSS)
-│   ├── src/
-│   │   ├── app/              # App Router (Call Room, Topics, Auth)
-│   │   │   └── api/tts/      # ⚡ Pure Node.js Edge Neural TTS audio streaming endpoint (msedge-tts)
-│   │   ├── lib/
-│   │   │   ├── hybrid-ai.ts  # 🧠 Firebase AI Logic: Hybrid Inference Engine (Gemini Nano + Cloud)
-│   │   │   └── edge-tts-service.ts # Pure TypeScript Edge TTS streamer & cache
-│   │   └── components/       # Video call viewport, transcript hud
-│   └── package.json          # Next.js 14.2.16 dependencies
-│
-├── admin-panel/              # Next.js 14.2 LTS Admin & Analytics CMS
-│   ├── src/
-│   │   ├── app/              # Dashboard, Scenarios CMS, Gemini Config
-│   │   └── lib/              # Firebase Admin & Firestore sync
-│   └── package.json          # Next.js 14.2.16 dependencies
-│
-├── firestore.rules           # Production Firestore security rules with user-level isolation
-├── playstore assets/         # Google Play Store listing graphic assets & 3D mascots
-├── .gitignore                # Enterprise-grade git ignore rules
-└── README.md                 # Project documentation & Hackathon architecture
+│   │   ├── screens/live_call_screen.dart       # Real-time call room + Honest Telemetry HUD
+│   │   └── services/gemini_voice_service.dart  # firebase_ai + Android Hybrid bridge router
+│   └── pubspec.yaml                # firebase_ai: ^2.3.0, cloud_firestore, firebase_app_check
+├── web-app/
+│   └── src/
+│       ├── app/api/chat/route.ts   # Server-only Gemini failover (reads GEMINI_API_KEY env)
+│       ├── app/api/tts/route.ts    # Pure Node.js Edge Neural TTS streamer
+│       ├── lib/firebase.ts         # Firebase App Check (prod-safe) & getAI() Hybrid init
+│       └── lib/hybrid-ai.ts        # firebase/ai (InferenceMode.PREFER_ON_DEVICE) + Local Core
+├── admin-panel/                    # Next.js 14.2 Admin & Telemetry CMS (Port 3000)
+├── firestore.rules                 # Strict owner isolation + anti-privilege-escalation rules
+└── README.md
 ```
-
----
-
-## 🚀 Getting Started
-
-### 📋 Prerequisites
-* **Flutter SDK**: `>= 3.22.0`
-* **Node.js**: `>= 18.18.0` (npm or pnpm)
-* **Google Gemini API Key**: Free tier from [Google AI Studio](https://aistudio.google.com/app/apikey)
-* **Firebase Project**: Firestore & Authentication enabled
-
----
-
-### 1️⃣ Run the Flutter Mobile / Web App
-
-```powershell
-cd mobile-app
-flutter pub get
-
-# Run on Chrome Web (Port 8085)
-flutter run -d web-server --web-port 8085 --web-hostname localhost
-
-# Or run on connected Android Device
-flutter run -d android
-```
-
----
-
-### 2️⃣ Run the Next.js Web App & Pure Node Edge TTS Streamer
-
-```powershell
-cd web-app
-npm install
-npm run dev -- -p 3001
-```
-* The web practice room will run at `http://localhost:3001`
-* Pure Node.js Edge Neural TTS stream API active at `http://localhost:3001/api/tts` (Zero Python requirement)
-
----
-
-### 3️⃣ Run the Admin Panel
-
-```powershell
-cd admin-panel
-npm install
-npm run dev -- -p 3000
-```
-* Access the telemetry and topic manager at `http://localhost:3000`
-
----
-
-## 🔒 Security & Privacy
-* **Zero Hardcoded Secrets**: All API tokens and credentials are encrypted or read from Firestore / environment variables.
-* **Isolated Cloud Footprint**: Uses isolated Firestore collections (`lang_topics`, `lang_users`, `lang_settings`, `lang_sessions`) with strict [firestore.rules](file:///G:/MY%20PORTFOLIO/06_HACKATHONS/07_GOOGLE_FIREBASE_BUILDHYBRIDAI_HACKATHON/project_source/LANGUAGE%20PRACTICE/firestore.rules).
-* **On-Device Data Protection**: In On-Device Nano mode, user voice and grammar analysis never leave the user's physical device.
 
 ---
 
 ## 🏆 Hackathon Submission Metadata
 * **Track**: Google Firebase #BuildHybridAI 2026
 * **Team**: InnoXpert Technologies / Janitha Dilshan (`@janiya2`)
-* **Core Technologies**: Google Firebase, Firebase Vertex AI (`firebase_vertexai`), Gemini Nano (On-Device via `window.ai`), Google Gemini 2.5 Flash (Cloud), Flutter Web/Mobile, Next.js 14.2 LTS, Microsoft Edge Neural TTS (`msedge-tts`).
-
----
-
-## 📄 License
-This project is licensed under the [MIT License](LICENSE).
+* **License**: [MIT License](LICENSE)

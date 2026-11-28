@@ -1,5 +1,76 @@
 package com.example.language_coach_app
 
+import com.google.firebase.Firebase
+import com.google.firebase.ai.InferenceMode
+import com.google.firebase.ai.InferenceSource
+import com.google.firebase.ai.OnDeviceConfig
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.PublicPreviewAPI
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-class MainActivity : FlutterActivity()
+@OptIn(PublicPreviewAPI::class)
+class MainActivity : FlutterActivity() {
+    companion object {
+        private const val HYBRID_AI_CHANNEL = "com.innoxpert.speakflow/hybrid_ai"
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, HYBRID_AI_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "generateHybridContent" -> {
+                        val prompt = call.argument<String>("prompt")
+                        if (prompt.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Prompt must not be empty", null)
+                            return@setMethodCallHandler
+                        }
+                        val modelName = call.argument<String>("modelName") ?: "gemini-2.5-flash"
+                        val modeArg = call.argument<String>("mode") ?: "PREFER_ON_DEVICE"
+
+                        val inferenceMode = when (modeArg) {
+                            "ONLY_ON_DEVICE" -> InferenceMode.ONLY_ON_DEVICE
+                            "ONLY_IN_CLOUD" -> InferenceMode.ONLY_IN_CLOUD
+                            "PREFER_IN_CLOUD" -> InferenceMode.PREFER_IN_CLOUD
+                            else -> InferenceMode.PREFER_ON_DEVICE
+                        }
+
+                        CoroutineScope(Dispatchers.Main).launch {
+                            try {
+                                val payload = withContext(Dispatchers.IO) {
+                                    val model = Firebase.ai(backend = GenerativeBackend.googleAI())
+                                        .generativeModel(
+                                            modelName = modelName,
+                                            onDeviceConfig = OnDeviceConfig(mode = inferenceMode)
+                                        )
+                                    val response = model.generateContent(prompt)
+                                    val sourceLabel = if (response.inferenceSource == InferenceSource.ON_DEVICE) {
+                                        "ON_DEVICE"
+                                    } else {
+                                        "IN_CLOUD"
+                                    }
+                                    mapOf(
+                                        "text" to (response.text ?: ""),
+                                        "inferenceSource" to sourceLabel,
+                                        "modelName" to modelName
+                                    )
+                                }
+                                result.success(payload)
+                            } catch (e: Exception) {
+                                result.error("HYBRID_AI_ERROR", e.localizedMessage ?: e.toString(), null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+}

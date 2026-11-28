@@ -41,7 +41,7 @@ import LandingPage from "@/components/LandingPage";
 import ProductTourModal from "@/components/ProductTourModal";
 import CallSetupSideStage from "@/components/CallSetupSideStage";
 
-type HybridEngineType = "ON_DEVICE_NANO" | "CLOUD_GEMINI_FLASH";
+type HybridEngineType = "ON_DEVICE_NANO" | "OFFLINE_RESILIENCE_CORE" | "CLOUD_GEMINI_FLASH";
 type HybridModeSetting = "auto" | "nano_only" | "cloud_only";
 
 import {
@@ -365,7 +365,7 @@ export interface SavedSessionItem {
   grade: string;
   fluencyScore: number;
   accuracyScore: number;
-  engine: "ON_DEVICE_NANO" | "CLOUD_GEMINI_FLASH";
+  engine: "ON_DEVICE_NANO" | "OFFLINE_RESILIENCE_CORE" | "CLOUD_GEMINI_FLASH";
   latencyMs: number;
   audioPreviewText: string;
   dialogueSnippet: {
@@ -1270,7 +1270,7 @@ export default function StudentWebApp() {
   const [geminiApiKey, setGeminiApiKey] = useState("");
   const [fallbackKeys, setFallbackKeys] = useState<string[]>([]);
   const [keyRotationStrategy, setKeyRotationStrategy] = useState("free-first-then-paid");
-  const [selectedModel, setSelectedModel] = useState("gemini-3.5-flash-lite");
+  const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
   const [drillModeEnabled, setDrillModeEnabled] = useState(true);
 
   // Google Firebase #BuildHybridAI 2026: Hybrid Inference State
@@ -1962,7 +1962,12 @@ export default function StudentWebApp() {
         grade: rec.grade || (rawScore >= 92 ? "A+" : rawScore >= 82 ? "A" : "B"),
         fluencyScore,
         accuracyScore,
-        engine: rec.engine === "CLOUD_GEMINI_FLASH" ? "CLOUD_GEMINI_FLASH" : "ON_DEVICE_NANO",
+        engine:
+          rec.engine === "ON_DEVICE_NANO"
+            ? "ON_DEVICE_NANO"
+            : rec.engine === "OFFLINE_RESILIENCE_CORE"
+            ? "OFFLINE_RESILIENCE_CORE"
+            : "CLOUD_GEMINI_FLASH",
         latencyMs: typeof rec.latencyMs === "number" ? rec.latencyMs : 14,
         audioPreviewText: rec.coachFeedback || "Verified live speaking call recorded in SpeakFlow AI.",
         dialogueSnippet: {
@@ -4347,24 +4352,7 @@ export default function StudentWebApp() {
       }
     }
 
-    // Hybrid Inference Execution
-    const now = Date.now();
-    const orderedKeyPool: string[] = [];
-
-    if (keyRotationStrategy === "paid-only") {
-      if (geminiApiKey && geminiApiKey.length > 10) orderedKeyPool.push(geminiApiKey);
-    } else {
-      for (const k of fallbackKeys) {
-        if (k && k.length > 10) {
-          const cd = keyCooldownsRef.current.get(k) || 0;
-          if (now >= cd) orderedKeyPool.push(k);
-        }
-      }
-      if (geminiApiKey && geminiApiKey.length > 10) {
-        orderedKeyPool.push(geminiApiKey);
-      }
-    }
-
+    // Hybrid Inference Execution via Official Firebase AI Logic SDK & Server Failover
     const conversationHistoryTurns = conversationTurns
       .slice(-8)
       .map((t) => ({ sender: t.sender, text: t.text }));
@@ -4378,7 +4366,6 @@ export default function StudentWebApp() {
       subCategory: activeCallTopic?.subCategory || "",
       starterQuestions: activeCallTopic?.starterQuestions || [],
       drillModeEnabled: drillModeEnabled,
-      orderedKeyPool: orderedKeyPool,
       selectedModel: selectedModel,
       modeSetting: hybridModeSetting,
       simulateOffline: simulateOffline,
@@ -4620,7 +4607,12 @@ export default function StudentWebApp() {
       grade,
       fluencyScore: fluency,
       accuracyScore: accuracy,
-      engine: hybridEngine === "ON_DEVICE_NANO" ? "ON_DEVICE_NANO" : "CLOUD_GEMINI_FLASH",
+      engine:
+        hybridEngine === "ON_DEVICE_NANO"
+          ? "ON_DEVICE_NANO"
+          : hybridEngine === "OFFLINE_RESILIENCE_CORE"
+          ? "OFFLINE_RESILIENCE_CORE"
+          : "CLOUD_GEMINI_FLASH",
       latencyMs: hybridLatency || 12,
       audioPreviewText: feedback || "Great speaking session completed with SpeakFlow AI!",
       dialogueSnippet: {
@@ -6362,7 +6354,7 @@ export default function StudentWebApp() {
                 {/* Hybrid Engine Telemetry HUD + Call Timer */}
                 <div className="flex items-center gap-2 flex-wrap">
                   {/* Real-Time Engine Indicator */}
-                  {simulateOffline ? (
+                  {simulateOffline || hybridEngine === "OFFLINE_RESILIENCE_CORE" ? (
                     <div
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-mono font-bold ${
                         isLight
@@ -6371,7 +6363,7 @@ export default function StudentWebApp() {
                       }`}
                     >
                       <Shield className={`w-3.5 h-3.5 ${isLight ? "text-amber-600" : "text-amber-400"}`} />
-                      <span>🛡️ OFFLINE: RESILIENCE NLP CORE ({hybridLatency || 0}ms • Local)</span>
+                      <span>🛡️ {simulateOffline ? "OFFLINE" : "LOCAL FALLBACK"}: RESILIENCE NLP CORE ({hybridLatency || 0}ms • Local)</span>
                     </div>
                   ) : hybridEngine === "ON_DEVICE_NANO" ? (
                     <div
