@@ -1281,6 +1281,45 @@ export default function StudentWebApp() {
   const [isDirectServerFallback, setIsDirectServerFallback] = useState<boolean>(false);
   const [nanoWarmupState, setNanoWarmupState] = useState<"idle" | "warming" | "ready" | "fallback">("idle");
   const [nanoDownloadPct, setNanoDownloadPct] = useState<number>(0);
+  const nanoWarmupInFlightRef = useRef<boolean>(false);
+  const nanoWarmupDoneRef = useRef<boolean>(false);
+
+  // Silent background Gemini Nano pre-warm so Turn 1 runs ON_DEVICE without any cold-start wait
+  const triggerBackgroundNanoWarmup = () => {
+    if (nanoWarmupDoneRef.current || nanoWarmupInFlightRef.current) return;
+    nanoWarmupInFlightRef.current = true;
+    setNanoWarmupState("warming");
+    initializeOnDeviceHybridModel((progress) => {
+      const pct = Math.min(100, Math.max(0, Math.round(progress <= 1 ? progress * 100 : progress)));
+      setNanoDownloadPct(pct);
+    })
+      .then((ready) => {
+        nanoWarmupInFlightRef.current = false;
+        if (ready) {
+          nanoWarmupDoneRef.current = true;
+          setNanoWarmupState("ready");
+          setNanoDownloadPct(100);
+        } else {
+          setNanoWarmupState("fallback");
+        }
+      })
+      .catch(() => {
+        nanoWarmupInFlightRef.current = false;
+        setNanoWarmupState("fallback");
+      });
+  };
+
+  useEffect(() => {
+    if (viewMode !== "app" || typeof window === "undefined") return;
+    triggerBackgroundNanoWarmup();
+    const onFirstGesture = () => {
+      if (!nanoWarmupDoneRef.current) {
+        triggerBackgroundNanoWarmup();
+      }
+    };
+    window.addEventListener("pointerdown", onFirstGesture, { passive: true, once: true });
+    return () => window.removeEventListener("pointerdown", onFirstGesture);
+  }, [viewMode]);
 
   // AI Voice Coach Persona Selection
   const [selectedCoach, setSelectedCoach] = useState<CoachModel>(COACHES[0]);
@@ -4266,20 +4305,8 @@ export default function StudentWebApp() {
 
     // Always request/verify microphone permission immediately on call start user gesture
     startMicVolumeMonitor();
-    // Initialize/warm Chrome on-device Gemini Nano model via Firebase AI Logic on user gesture
-    setNanoWarmupState("warming");
-    setNanoDownloadPct(0);
-    initializeOnDeviceHybridModel((progress) => {
-      const pct = Math.min(100, Math.max(0, Math.round((progress <= 1 ? progress * 100 : progress))));
-      setNanoDownloadPct(pct);
-    })
-      .then((ready) => {
-        setNanoWarmupState(ready ? "ready" : "fallback");
-        if (ready) setNanoDownloadPct(100);
-      })
-      .catch(() => {
-        setNanoWarmupState("fallback");
-      });
+    // Ensure Chrome on-device Gemini Nano model is warmed (already started on dashboard entry)
+    triggerBackgroundNanoWarmup();
 
     if (selectedDurationMinutes !== null) {
       setRemainingSeconds(selectedDurationMinutes * 60);
@@ -4911,6 +4938,7 @@ export default function StudentWebApp() {
       }
     }
     setViewMode("app");
+    triggerBackgroundNanoWarmup();
 
     if (topicId) {
       const matched = FULL_MOBILE_TOPICS_CATALOG.find((t) => t.id === topicId);
@@ -5996,7 +6024,11 @@ export default function StudentWebApp() {
                   </span>
                   <span className="text-[10px] text-slate-500">•</span>
                   <span className={`text-[10.5px] font-semibold ${isLight ? "text-emerald-700" : "text-emerald-300"}`}>
-                    12ms Edge
+                    {nanoWarmupState === "ready"
+                      ? "⚡ Nano Ready"
+                      : nanoWarmupState === "warming"
+                      ? (nanoDownloadPct > 0 ? `⏳ Warming ${nanoDownloadPct}%` : "⏳ Warming Nano...")
+                      : "12ms Edge"}
                   </span>
                 </button>
 

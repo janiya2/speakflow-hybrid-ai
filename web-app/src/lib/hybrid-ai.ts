@@ -614,7 +614,7 @@ export async function initializeOnDeviceHybridModel(
   onDownloadProgress?: (progressValue: number) => void
 ): Promise<boolean> {
   if (typeof window === "undefined" || isFirebaseAppCheckBlocked) return false;
-  if (isDeviceModelInitialized) return true;
+  if (isDeviceModelInitialized && isNanoSessionWarm) return true;
   if (deviceModelInitPromise) return deviceModelInitPromise;
 
   deviceModelInitPromise = (async () => {
@@ -633,7 +633,7 @@ export async function initializeOnDeviceHybridModel(
         isDeviceModelInitialized = true;
         console.info("[Firebase AI Logic Hybrid SDK] On-device Gemini Nano model initialized & ready (PREFER_ON_DEVICE).");
 
-        // Pre-warm Chrome Nano weights through Firebase AI Logic ONLY_ON_DEVICE while coach speaks greeting
+        // Pre-warm Chrome Nano weights through Firebase AI Logic ONLY_ON_DEVICE before Turn 1
         if (!nanoWarmupPromise && !isNanoSessionWarm) {
           nanoWarmupPromise = (async () => {
             try {
@@ -660,7 +660,10 @@ export async function initializeOnDeviceHybridModel(
             }
           })();
         }
-        return true;
+        if (nanoWarmupPromise) {
+          await nanoWarmupPromise;
+        }
+        return isNanoSessionWarm || isDeviceModelInitialized;
       }
     } catch (initErr: any) {
       const msg = String(initErr?.message || initErr || "");
@@ -669,7 +672,7 @@ export async function initializeOnDeviceHybridModel(
       }
       console.info("[Firebase AI Logic] initializeDeviceModel skipped (browser Nano unavailable yet):", msg.slice(0, 120));
     } finally {
-      if (!isDeviceModelInitialized) {
+      if (!isDeviceModelInitialized || !isNanoSessionWarm) {
         deviceModelInitPromise = null;
       }
     }
