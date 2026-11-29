@@ -33,8 +33,12 @@ service cloud.firestore {
 
     // 2. SpeakFlow Settings & AI Configuration
     match /lang_settings/{settingId} {
-      // Sensitive AI and billing credentials: Admin Only; plans and time limits readable by authenticated users
-      allow read: if (settingId != 'ai_config' && isSignedIn()) || isAdmin();
+      // Sensitive AI/API credentials (ai_config, api_keys): Admin Only.
+      // Public landing copy & subscription plan display: readable publicly; time_limits readable when signed in.
+      // All configuration writes (CMS, pricing, time limits, AI config): strictly Admin Only.
+      allow read: if settingId in ['landing_page', 'subscription_plans'] ||
+                    (settingId == 'time_limits' && isSignedIn()) ||
+                    isAdmin();
       allow write: if isAdmin();
     }
 

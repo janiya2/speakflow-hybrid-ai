@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db, COLLECTIONS } from "@/lib/firebase";
+import { useAuth } from "@/lib/auth-context";
 import {
   Globe,
   Sparkles,
@@ -36,6 +38,7 @@ export interface LandingPageConfig {
   bigBenImageUrl: string;
   dashboardMockupUrl: string;
   apkDownloadUrl: string;
+  appStoreUrl: string;
   playStoreUrl: string;
   webAppUrl: string;
   demoVideoUrl: string;
@@ -53,41 +56,55 @@ export interface LandingPageConfig {
   feature4Desc: string;
   announcementText: string;
   announcementActive: boolean;
+  languagesSliderActive: boolean;
+  languagesSliderTitle: string;
+  scenariosHeadingTag: string;
+  scenariosTitle: string;
+  scenariosSubtitle: string;
+  scenariosStripImageUrl: string;
 }
 
 const DEFAULT_CONFIG: LandingPageConfig = {
-  heroBadge: "Next-Gen AI Voice Coach • #BuildHybridAI 2026",
+  heroBadge: "Next-Gen AI Voice Tutor • #BuildHybridAI 2026",
   heroHeadline: "Speak Any Language Like a Native Partner.",
   heroSubtitle:
-    "Zero typing, zero flashcards. Practice real-time spoken phone conversations with AI in English, Spanish, Korean, Japanese, and more. Perfect your pronunciation through intelligent on-device repetition loops!",
+    "The fastest way to speak any language with confidence: real conversations with AI, instant feedback, and a safe space to practice.",
   primaryCtaText: "Start Free Practice →",
   secondaryCtaText: "Download Android APK",
   robotImageUrl: "/images/dashboard-robot.png",
-  heroBannerUrl: "/images/dashboard-hero-banner.jpg",
+  heroBannerUrl: "/images/landing/hero_tutors_banner.png",
   flameImageUrl: "/images/flame-streak.png",
   bigBenImageUrl: "/images/lesson-london-travel.jpg",
   dashboardMockupUrl: "/images/dashboard-full-mockup.jpg",
   apkDownloadUrl: "https://github.com/janithad2/speakflow-ai/releases/download/v1.0.0/speakflow-ai.apk",
+  appStoreUrl: "https://apps.apple.com/app/speakflow-ai/id6470000000",
   playStoreUrl: "https://play.google.com/store/apps/details?id=com.innoxpert.speakflow",
-  webAppUrl: "http://localhost:3001",
+  webAppUrl: "https://speakflow-hybrid-ai.vercel.app",
   demoVideoUrl: "https://youtube.com/watch?v=speakflow-demo",
   statMinutes: "125,000+",
   statStudents: "10,000+",
   statFluency: "98.4%",
-  statLanguages: "6 Languages",
+  statLanguages: "20 Languages",
   feature1Title: "Hybrid On-Device AI Engine",
   feature1Desc: "Zero-latency voice feedback powered by Gemini Nano on-device with smart cloud fallback.",
-  feature2Title: "100+ Real Voice Scenarios",
+  feature2Title: "256+ Real Voice Scenarios",
   feature2Desc: "Immersive simulated phone calls across Food, Travel, Business, Airport, and Sports.",
   feature3Title: "Live Subtitles & Instant Scoring",
   feature3Desc: "0-100 fluency metrics, phonetic precision grading, and active pronunciation drill loops.",
   feature4Title: "Seamless Cross-Platform Sync",
   feature4Desc: "Unified learning progress across Flutter Mobile (Android/iOS) and Next.js Web Dashboard.",
-  announcementText: "🎉 Google Firebase #BuildHybridAI 2026 Hackathon Finalist Edition Live!",
+  announcementText: "Google Firebase #BuildHybridAI 2026 Finalist • Sub-20ms Neural Voice AI Coach is Live!",
   announcementActive: true,
+  languagesSliderActive: true,
+  languagesSliderTitle: "20 Supported World Languages & Native Accents",
+  scenariosHeadingTag: "Everything you need to speak English 🔮 fluently",
+  scenariosTitle: "Practice the conversations you'll actually have",
+  scenariosSubtitle: "Practice English in scenarios that matter — job interviews, travel, daily life, dining, and more.",
+  scenariosStripImageUrl: "/images/landing/scenario_section_hd.webp",
 };
 
 export default function LandingCmsPage() {
+  const { isAdmin, loading: authLoading } = useAuth();
   const [config, setConfig] = useState<LandingPageConfig>(DEFAULT_CONFIG);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -96,6 +113,7 @@ export default function LandingCmsPage() {
   const [activeTab, setActiveTab] = useState<"hero" | "media" | "stats" | "features" | "links">("hero");
 
   useEffect(() => {
+    if (authLoading || !isAdmin) return;
     async function loadLandingSettings() {
       try {
         setLoading(true);
@@ -112,9 +130,13 @@ export default function LandingCmsPage() {
       }
     }
     loadLandingSettings();
-  }, []);
+  }, [authLoading, isAdmin]);
 
   const handleSave = async () => {
+    if (!isAdmin) {
+      setErrorMsg("Unauthorized: Administrator sign-in required to publish CMS updates.");
+      return;
+    }
     try {
       setSaving(true);
       setErrorMsg("");
@@ -122,7 +144,7 @@ export default function LandingCmsPage() {
       await setDoc(docRef, {
         ...config,
         updatedAt: new Date().toISOString(),
-      });
+      }, { merge: true });
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3500);
     } catch (err: any) {
@@ -498,6 +520,56 @@ export default function LandingCmsPage() {
                     />
                   </div>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Panoramic Scenarios Strip Image URL
+                  </label>
+                  <div className="flex gap-3 items-center">
+                    <input
+                      type="text"
+                      value={config.scenariosStripImageUrl}
+                      onChange={(e) => updateField("scenariosStripImageUrl", e.target.value)}
+                      className="flex-1 bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-200">20 Languages Marquee Slider</span>
+                    <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.languagesSliderActive}
+                        onChange={(e) => updateField("languagesSliderActive", e.target.checked)}
+                        className="rounded bg-slate-800 border-slate-700 text-indigo-600 focus:ring-0"
+                      />
+                      <span>Visible</span>
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    value={config.scenariosHeadingTag}
+                    onChange={(e) => updateField("scenariosHeadingTag", e.target.value)}
+                    placeholder="Scenarios Section Badge"
+                    className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    value={config.scenariosTitle}
+                    onChange={(e) => updateField("scenariosTitle", e.target.value)}
+                    placeholder="Scenarios Master Title"
+                    className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 font-semibold"
+                  />
+                  <textarea
+                    rows={2}
+                    value={config.scenariosSubtitle}
+                    onChange={(e) => updateField("scenariosSubtitle", e.target.value)}
+                    placeholder="Scenarios Subtitle"
+                    className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -661,6 +733,18 @@ export default function LandingCmsPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Apple App Store URL
+                  </label>
+                  <input
+                    type="text"
+                    value={config.appStoreUrl || ""}
+                    onChange={(e) => updateField("appStoreUrl", e.target.value)}
+                    className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
                     Google Play Store Listing URL
                   </label>
                   <input
@@ -669,6 +753,18 @@ export default function LandingCmsPage() {
                     onChange={(e) => updateField("playStoreUrl", e.target.value)}
                     className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
                   />
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-between">
+                  <span className="text-xs text-indigo-200">
+                    Manage VIP Pricing &amp; Trial Days securely in Time Limits &amp; Packages
+                  </span>
+                  <Link
+                    href="/packages"
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold whitespace-nowrap"
+                  >
+                    Open Packages →
+                  </Link>
                 </div>
 
                 <div>

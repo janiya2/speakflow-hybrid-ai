@@ -109,15 +109,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     router.push("/login");
   };
 
-  const isAdmin = userProfile?.role === "admin";
+  const isAdmin =
+    !!user &&
+    userProfile?.role === "admin" &&
+    isEmailAuthorizedAdmin(user.email);
+
+  const isAuthPage = pathname === "/login";
+  const isStudentApp = pathname.startsWith("/app");
+  const isPublicLegalPage = pathname.startsWith("/privacy") || pathname.startsWith("/terms");
+  const isPublicRoute = isAuthPage || isStudentApp || isPublicLegalPage;
 
   // Route protection
   useEffect(() => {
     if (!loading) {
-      const isAuthPage = pathname === "/login";
-      const isStudentApp = pathname.startsWith("/app");
-      const isPublicLegalPage = pathname.startsWith("/privacy") || pathname.startsWith("/terms");
-
       // Don't restrict the student mobile app interface or public legal pages
       if (isStudentApp || isPublicLegalPage) return;
 
@@ -127,7 +131,28 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         router.push("/login?error=unauthorized");
       }
     }
-  }, [user, userProfile, loading, pathname, isAdmin, router]);
+  }, [user, userProfile, loading, isAuthPage, isStudentApp, isPublicLegalPage, isAdmin, router]);
+
+  // Strict security gate: never render admin views or fire admin Firestore queries until admin role is verified
+  if (!isPublicRoute && (loading || !user || !isAdmin)) {
+    return (
+      <AuthContext.Provider value={{ user, userProfile, loading, isAdmin, signOut, refreshProfile }}>
+        <div className="flex-1 min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6">
+          <div className="max-w-sm w-full p-6 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-3 shadow-2xl">
+            <div className="w-10 h-10 mx-auto border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+            <h2 className="text-sm font-bold text-white tracking-tight">
+              {loading ? "Verifying Administrator Session..." : "Administrator Access Required"}
+            </h2>
+            <p className="text-xs text-slate-400">
+              {loading
+                ? "Checking authorized SpeakFlow admin credentials."
+                : "Redirecting to the secure SpeakFlow Admin Sign-In portal."}
+            </p>
+          </div>
+        </div>
+      </AuthContext.Provider>
+    );
+  }
 
   return (
     <AuthContext.Provider value={{ user, userProfile, loading, isAdmin, signOut, refreshProfile }}>

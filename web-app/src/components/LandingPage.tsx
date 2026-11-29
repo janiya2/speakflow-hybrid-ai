@@ -87,7 +87,6 @@ interface LandingPageProps {
   onToggleTheme?: (theme: "dark" | "light") => void;
   adminNotice?: string;
   config?: Partial<LandingPageConfig>;
-  onOpenAdminCMS?: () => void;
   currentUser?: any;
 }
 
@@ -802,7 +801,6 @@ export default function LandingPage({
   onToggleTheme,
   adminNotice,
   config,
-  onOpenAdminCMS,
   currentUser,
 }: LandingPageProps) {
   const [activeTheme, setActiveTheme] = useState<"dark" | "light">(themeMode || "light");
@@ -1108,21 +1106,6 @@ export default function LandingPage({
 
           {/* Header Action Buttons */}
           <div className="flex items-center gap-2 sm:gap-2.5">
-            {/* Admin CMS Trigger */}
-            {onOpenAdminCMS && (
-              <button
-                onClick={onOpenAdminCMS}
-                className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${isLight
-                  ? "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300"
-                  : "bg-slate-900/90 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white"
-                  }`}
-                title="Manage Landing Page Content via Live Admin CMS"
-              >
-                <span className="text-xs">⚙️</span>
-                <span>Admin CMS</span>
-              </button>
-            )}
-
             {/* Theme Toggle Button */}
             <button
               onClick={toggleThemeLocal}
@@ -1228,19 +1211,6 @@ export default function LandingPage({
               >
                 Log In
               </button>
-              {onOpenAdminCMS && (
-                <button
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    onOpenAdminCMS();
-                  }}
-                  className={`py-2 px-3 rounded-xl font-bold text-xs border flex items-center justify-center gap-1 ${isLight ? "bg-slate-50 border-slate-200 text-slate-700" : "bg-slate-900 border-slate-800 text-slate-300"
-                    }`}
-                >
-                  <span>⚙️</span>
-                  <span>CMS</span>
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -3145,17 +3115,6 @@ export default function LandingPage({
                     Create Free Account
                   </button>
                 </li>
-                {onOpenAdminCMS && (
-                  <li>
-                    <button
-                      onClick={onOpenAdminCMS}
-                      className="text-blue-600 dark:text-blue-400 hover:underline font-black flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span>⚙️</span>
-                      <span>Admin CMS Portal</span>
-                    </button>
-                  </li>
-                )}
                 <li>
                   <span className="text-slate-400 dark:text-slate-500">
                     Privacy Policy
