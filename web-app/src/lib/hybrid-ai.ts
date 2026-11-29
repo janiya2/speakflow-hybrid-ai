@@ -602,10 +602,13 @@ let isFirebaseAppCheckBlocked = false;
 let cloudFailoverCooldownUntil = 0;
 let deviceModelInitPromise: Promise<boolean> | null = null;
 let isDeviceModelInitialized = false;
+let isNanoSessionWarm = false;
+let nanoWarmupPromise: Promise<boolean> | null = null;
 
 /**
  * Explicitly initializes / downloads the Chrome on-device Gemini Nano model via
- * Firebase AI Logic `model.initializeDeviceModel(...)` after a user interaction.
+ * Firebase AI Logic `model.initializeDeviceModel(...)` after a user interaction,
+ * and silently pre-warms an ONLY_ON_DEVICE session so subsequent turns run fast.
  */
 export async function initializeOnDeviceHybridModel(
   onDownloadProgress?: (progressValue: number) => void
@@ -629,18 +632,33 @@ export async function initializeOnDeviceHybridModel(
         });
         isDeviceModelInitialized = true;
         console.info("[Firebase AI Logic Hybrid SDK] On-device Gemini Nano model initialized & ready (PREFER_ON_DEVICE).");
-        // Pre-warm Chrome Nano weights silently during coach intro greeting to prevent 30-75s cold-start lag
-        const win = window as any;
-        if (win?.ai?.languageModel?.create) {
-          win.ai.languageModel
-            .create({ systemPrompt: "Reply OK." })
-            .then(async (warmSession: any) => {
-              try {
-                await warmSession.prompt("OK");
-                warmSession.destroy?.();
-              } catch {}
-            })
-            .catch(() => {});
+
+        // Pre-warm Chrome Nano weights through Firebase AI Logic ONLY_ON_DEVICE while coach speaks greeting
+        if (!nanoWarmupPromise && !isNanoSessionWarm) {
+          nanoWarmupPromise = (async () => {
+            try {
+              const warmModel = getGenerativeModel(ai, {
+                mode: InferenceMode.ONLY_ON_DEVICE,
+                onDeviceParams: {},
+              });
+              await warmModel.generateContent("OK");
+              isNanoSessionWarm = true;
+              console.info("[Firebase AI Logic Hybrid SDK] On-device Gemini Nano weights warm & ready in memory.");
+              return true;
+            } catch {
+              const lm = (window as any).LanguageModel || (window as any).ai?.languageModel;
+              if (lm?.create) {
+                try {
+                  const s = await lm.create({ initialPrompts: [{ role: "system", content: "Reply OK." }] });
+                  await s.prompt("OK");
+                  s.destroy?.();
+                  isNanoSessionWarm = true;
+                  return true;
+                } catch {}
+              }
+              return false;
+            }
+          })();
         }
         return true;
       }
@@ -810,37 +828,10 @@ export async function executeHybridInference(
     try {
       const ai = firebaseAIInstance || (typeof window !== "undefined" ? getAI(app, { backend: new GoogleAIBackend() }) : null);
       if (ai) {
-      // If initial device-model warm-up is in progress on first turn, wait briefly so Nano isn't skipped on cold start
-      if (deviceModelInitPromise && !isDeviceModelInitialized) {
-        await Promise.race([
-          deviceModelInitPromise,
-          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 4000)),
-        ]);
-      }
-
-      const mode = modeSetting === "cloud_only"
-        ? InferenceMode.ONLY_IN_CLOUD
-        : modeSetting === "nano_only"
-        ? InferenceMode.ONLY_ON_DEVICE
-        : InferenceMode.PREFER_ON_DEVICE;
-
       const cloudModelName =
         selectedModel && selectedModel !== "smart-routing" && selectedModel !== "auto"
           ? selectedModel
           : "gemini-3.5-flash";
-
-      const model = getGenerativeModel(ai, {
-        mode,
-        inCloudParams: {
-          model: cloudModelName,
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.7,
-            maxOutputTokens: 350,
-          },
-        },
-        onDeviceParams: {},
-      });
 
       const historyContext = conversationHistory
         .slice(-5)
@@ -858,16 +849,57 @@ Rules:
 - Keep spokenReply + nextQuestion crisp (max 22 words total) and strictly in ${language} native script.
 - Return ONLY JSON: {"hasCorrection":boolean,"original":string,"correction":string,"explanation":string,"targetPhrase":string,"spokenReply":string,"nextQuestion":string}`;
 
-      const sdkPromise = model.generateContent(prompt);
-      const sdkResult =
-        modeSetting === "auto"
+      // If Nano is still cold-loading on first turn in 'auto' mode, serve instant Firebase Cloud (~1s) while Nano warms up in background
+      let mode = modeSetting === "cloud_only"
+        ? InferenceMode.ONLY_IN_CLOUD
+        : modeSetting === "nano_only"
+        ? InferenceMode.ONLY_ON_DEVICE
+        : InferenceMode.PREFER_ON_DEVICE;
+
+      if (modeSetting === "auto" && !isNanoSessionWarm) {
+        mode = InferenceMode.ONLY_IN_CLOUD;
+        console.info("[Firebase AI Logic Hybrid SDK] On-device Nano still warming in background -> fast Cloud turn while Nano prepares.");
+      }
+
+      const runFirebaseSdkCall = async (targetMode: InferenceMode, timeoutMs?: number) => {
+        const targetModel = getGenerativeModel(ai, {
+          mode: targetMode,
+          inCloudParams: {
+            model: cloudModelName,
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.7,
+              maxOutputTokens: 350,
+            },
+          },
+          onDeviceParams: {},
+        });
+        const p = targetModel.generateContent(prompt);
+        return timeoutMs
           ? await Promise.race([
-              sdkPromise,
+              p,
               new Promise<never>((_, reject) =>
-                setTimeout(() => reject(new Error("Hybrid SDK soft timeout (20s) — switching to fast Cloud")), 20000)
+                setTimeout(() => reject(new Error(`Hybrid SDK timeout (${timeoutMs}ms)`)), timeoutMs)
               ),
             ])
-          : await sdkPromise;
+          : await p;
+      };
+
+      let sdkResult;
+      try {
+        sdkResult = await runFirebaseSdkCall(
+          mode,
+          modeSetting === "auto" && mode === InferenceMode.PREFER_ON_DEVICE ? 5500 : undefined
+        );
+      } catch (nanoTimeoutErr: any) {
+        if (modeSetting === "auto" && mode === InferenceMode.PREFER_ON_DEVICE) {
+          console.info("[Firebase AI Logic Hybrid SDK] Local Nano >5.5s -> seamless Cloud switch via ONLY_IN_CLOUD");
+          sdkResult = await runFirebaseSdkCall(InferenceMode.ONLY_IN_CLOUD, 5000);
+        } else {
+          throw nanoTimeoutErr;
+        }
+      }
+
       const rawText = sdkResult.response.text();
       const inferenceSource =
         sdkResult.response?.inferenceSource ?? (sdkResult as any).inferenceSource;
