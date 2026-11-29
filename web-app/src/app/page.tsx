@@ -504,7 +504,7 @@ const DEFAULT_LANDING_CONFIG: LandingPageConfig = {
   flameImageUrl: "/images/flame-streak.png",
   bigBenImageUrl: "/images/lesson-london-travel.jpg",
   dashboardMockupUrl: "/images/dashboard-full-mockup.jpg",
-  apkDownloadUrl: "https://github.com/janithad2/speakflow-ai/releases/download/v1.0.0/speakflow-ai.apk",
+  apkDownloadUrl: "https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.4/speakflow-ai-v1.0.4.apk",
   playStoreUrl: "https://play.google.com/store/apps/details?id=com.innoxpert.speakflow",
   appStoreUrl: "https://apps.apple.com/app/speakflow-ai/id6470000000",
   webAppUrl: "http://localhost:3001",
