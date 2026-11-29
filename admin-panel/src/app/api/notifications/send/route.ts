@@ -118,8 +118,12 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const authCheck = await verifyAdminRequest(req);
+    if (!authCheck.authorized) {
+      return authCheck.errorResponse!;
+    }
     if (!isFirebaseConfigured()) {
       return NextResponse.json({
         history: [],

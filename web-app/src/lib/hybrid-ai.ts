@@ -8,7 +8,7 @@
  */
 
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, InferenceSource } from "firebase/ai";
-import app, { ai as firebaseAIInstance } from "./firebase";
+import app, { ai as firebaseAIInstance, auth } from "./firebase";
 import {
   resolveLanguageBundle,
   detectOfflineGrammarMistake,
@@ -574,6 +574,52 @@ async function executeOnDeviceInference(
 
 let isFirebaseAppCheckBlocked = false;
 let cloudFailoverCooldownUntil = 0;
+let deviceModelInitPromise: Promise<boolean> | null = null;
+let isDeviceModelInitialized = false;
+
+/**
+ * Explicitly initializes / downloads the Chrome on-device Gemini Nano model via
+ * Firebase AI Logic `model.initializeDeviceModel(...)` after a user interaction.
+ */
+export async function initializeOnDeviceHybridModel(
+  onDownloadProgress?: (progressValue: number) => void
+): Promise<boolean> {
+  if (typeof window === "undefined" || isFirebaseAppCheckBlocked) return false;
+  if (isDeviceModelInitialized) return true;
+  if (deviceModelInitPromise) return deviceModelInitPromise;
+
+  deviceModelInitPromise = (async () => {
+    try {
+      const ai = firebaseAIInstance || getAI(app, { backend: new GoogleAIBackend() });
+      if (!ai) return false;
+      const model = getGenerativeModel(ai, {
+        mode: InferenceMode.PREFER_ON_DEVICE,
+        inCloudParams: { model: "gemini-2.5-flash" },
+        onDeviceParams: {},
+      });
+      if (typeof (model as any).initializeDeviceModel === "function") {
+        await (model as any).initializeDeviceModel((progress: number) => {
+          onDownloadProgress?.(progress);
+        });
+        isDeviceModelInitialized = true;
+        return true;
+      }
+    } catch (initErr: any) {
+      const msg = String(initErr?.message || initErr || "");
+      if (msg.includes("401") || msg.toLowerCase().includes("app check")) {
+        isFirebaseAppCheckBlocked = true;
+      }
+      console.info("[Firebase AI Logic] initializeDeviceModel skipped (browser Nano unavailable yet):", msg.slice(0, 120));
+    } finally {
+      if (!isDeviceModelInitialized) {
+        deviceModelInitPromise = null;
+      }
+    }
+    return false;
+  })();
+
+  return deviceModelInitPromise;
+}
 
 /**
  * Main Hybrid Inference Router:
@@ -728,9 +774,15 @@ Respond strictly with a JSON object matching this schema:
   // Always attempts server-side Gemini Cloud route when online (unless recently failed and in 60s cooldown)
   if (Date.now() >= cloudFailoverCooldownUntil) {
     try {
+      const reqHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      try {
+        const idToken = await auth.currentUser?.getIdToken();
+        if (idToken) reqHeaders["Authorization"] = `Bearer ${idToken}`;
+      } catch (_) {}
+
       const apiRes = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: reqHeaders,
         body: JSON.stringify({
           spokenText,
           language,

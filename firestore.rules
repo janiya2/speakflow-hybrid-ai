@@ -11,6 +11,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAuthorizedAdminEmail() {
+      return isSignedIn() && request.auth.token.email in ['janithad2@gmail.com', 'admin@speakflow.ai'];
+    }
+
     // High-security Admin Check: strictly validates known admin emails to prevent privilege escalation
     function isAdmin() {
       return isSignedIn() && (
@@ -39,7 +43,7 @@ service cloud.firestore {
     match /lang_users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) &&
-        (!('role' in request.resource.data) || request.resource.data.role != 'admin') &&
+        (isAuthorizedAdminEmail() || (!('role' in request.resource.data) || request.resource.data.role != 'admin')) &&
         (!('isVip' in request.resource.data) || request.resource.data.isVip == false) &&
         (!('isVipMonthly' in request.resource.data) || request.resource.data.isVipMonthly == false) &&
         (!('subscriptionTier' in request.resource.data) || request.resource.data.subscriptionTier == 'free') &&
@@ -70,7 +74,8 @@ service cloud.firestore {
         request.resource.data.score is number &&
         request.resource.data.score >= 0 &&
         request.resource.data.score <= 100;
-      allow update, delete: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow update: if isAdmin();
+      allow delete: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
     }
 
     // 5. Push Notifications Log

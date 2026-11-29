@@ -32,7 +32,8 @@ import { auth, db, storage, COLLECTIONS } from "@/lib/firebase";
 import {
   executeHybridInference,
   checkOnDeviceNanoAvailability,
-  buildVariedOpeningQuestion
+  buildVariedOpeningQuestion,
+  initializeOnDeviceHybridModel
 } from "@/lib/hybrid-ai";
 import { resolveLanguageBundle } from "@/lib/language-pack-20";
 import { FULL_MOBILE_TOPICS_CATALOG } from "./topicsCatalog";
@@ -4238,6 +4239,8 @@ export default function StudentWebApp() {
 
     // Always request/verify microphone permission immediately on call start user gesture
     startMicVolumeMonitor();
+    // Initialize/warm Chrome on-device Gemini Nano model via Firebase AI Logic on user gesture
+    initializeOnDeviceHybridModel().catch(() => {});
 
     if (selectedDurationMinutes !== null) {
       setRemainingSeconds(selectedDurationMinutes * 60);

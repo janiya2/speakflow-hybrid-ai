@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { auth } from "@/lib/firebase";
 import {
   Bell,
   Send,
@@ -61,10 +62,21 @@ export default function NotificationsPage() {
   const [history, setHistory] = useState<NotificationHistoryItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
+  const getAdminHeaders = async (includeJson = false): Promise<HeadersInit> => {
+    const headers: Record<string, string> = {};
+    if (includeJson) headers["Content-Type"] = "application/json";
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      if (idToken) headers["Authorization"] = `Bearer ${idToken}`;
+    } catch (_) {}
+    return headers;
+  };
+
   const loadData = async () => {
     setRefreshing(true);
     try {
-      const res = await fetch("/api/notifications/send");
+      const headers = await getAdminHeaders(false);
+      const res = await fetch("/api/notifications/send", { headers });
       if (res.ok) {
         const data = await res.json();
         setHistory(data.history || []);
@@ -94,9 +106,10 @@ export default function NotificationsPage() {
     setStatusMessage(null);
 
     try {
+      const headers = await getAdminHeaders(true);
       const res = await fetch("/api/notifications/send", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           title,
           body,
@@ -135,9 +148,10 @@ export default function NotificationsPage() {
   const handleGenerateAi = async (campaignType: string) => {
     setGeneratingAi(true);
     try {
+      const headers = await getAdminHeaders(true);
       const res = await fetch("/api/notifications/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ 
           campaignType,
           promptTopic: customPromptTopic.trim() || undefined
@@ -164,8 +178,10 @@ export default function NotificationsPage() {
     try {
       setTriggeringCron(true);
       setStatusMessage(null);
+      const headers = await getAdminHeaders(false);
       const res = await fetch("/api/cron/notifications", {
         method: "POST",
+        headers,
       });
       const data = await res.json();
       if (res.ok) {

@@ -14,6 +14,76 @@ const RETIRED_MODELS = new Set([
   "gemini-2.5-flash-lite",
 ]);
 
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const MAX_REQUESTS_PER_WINDOW = 25;
+const MAX_SPOKEN_CHARS = 800;
+const MAX_SCENARIO_CHARS = 1500;
+const MAX_HISTORY_TURN_CHARS = 400;
+const ipRequestLog = new Map<string, number[]>();
+
+function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for") || "";
+  const firstIp = forwarded.split(",")[0]?.trim();
+  return firstIp || req.headers.get("x-real-ip")?.trim() || "local-client";
+}
+
+function checkRateLimit(bucketKey: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const windowStart = now - RATE_LIMIT_WINDOW_MS;
+  const recent = (ipRequestLog.get(bucketKey) || []).filter((ts) => ts > windowStart);
+
+  if (recent.length >= MAX_REQUESTS_PER_WINDOW) {
+    const oldest = recent[0] || now;
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + RATE_LIMIT_WINDOW_MS - now) / 1000));
+    ipRequestLog.set(bucketKey, recent);
+    return { allowed: false, retryAfterSec };
+  }
+
+  recent.push(now);
+  ipRequestLog.set(bucketKey, recent);
+
+  if (ipRequestLog.size > 500) {
+    ipRequestLog.forEach((timestamps: number[], key: string) => {
+      if (timestamps.every((ts: number) => ts <= windowStart)) {
+        ipRequestLog.delete(key);
+      }
+    });
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+async function verifyFirebaseIdToken(idToken: string): Promise<string | null> {
+  const firebaseWebKey =
+    process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || "AIzaSyAXlKI0I8yNMtHIFxKk3lC_hixfuZkj5_Y";
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${firebaseWebKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(3000),
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.users?.[0]?.localId || null;
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin) return true;
+  return (
+    origin.startsWith("http://localhost:") ||
+    origin.startsWith("http://127.0.0.1:") ||
+    origin.endsWith(".vercel.app") ||
+    origin.includes("speakflow") ||
+    origin.includes("innoxtools.com")
+  );
+}
+
 function extractJsonObject(rawText: string): any {
   const cleaned = rawText
     .replace(/^\s*```(?:json)?/i, "")
@@ -31,31 +101,77 @@ function extractJsonObject(rawText: string): any {
   }
 }
 
-export async function OPTIONS() {
+export async function OPTIONS(req: NextRequest) {
+  const origin = req.headers.get("origin");
+  const allowOrigin = origin && isAllowedOrigin(origin) ? origin : "http://localhost:3001";
   return new NextResponse(null, {
-    status: 200,
+    status: 204,
     headers: {
-      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Origin": allowOrigin,
       "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Firebase-AppCheck",
     },
   });
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const {
-      spokenText,
-      language = "English",
-      scenario = "",
-      drillModeEnabled = true,
-      conversationHistory = [],
-      selectedModel = "",
-    } = await req.json();
+    // 1. Origin & Cross-Site Protection + Optional Firebase ID Token Verification
+    const origin = req.headers.get("origin");
+    const secFetchSite = req.headers.get("sec-fetch-site");
+    const authHeader = req.headers.get("authorization") || "";
+    const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
 
-    if (!spokenText || typeof spokenText !== "string") {
+    let verifiedUid: string | null = null;
+    if (bearerToken) {
+      verifiedUid = await verifyFirebaseIdToken(bearerToken);
+      if (!verifiedUid) {
+        return NextResponse.json({ error: "Invalid Firebase authentication token" }, { status: 401 });
+      }
+    }
+
+    if ((secFetchSite === "cross-site" || (origin && !isAllowedOrigin(origin))) && !verifiedUid) {
+      return NextResponse.json(
+        { error: "Forbidden: Cross-site request requires valid Firebase authentication." },
+        { status: 403 }
+      );
+    }
+
+    // 2. Per-User / Per-IP Sliding-Window Rate Limiting
+    const clientIp = getClientIp(req);
+    const rateBucket = verifiedUid ? `uid:${verifiedUid}` : `ip:${clientIp}`;
+    const rateCheck = checkRateLimit(rateBucket);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        { error: "Rate limit exceeded. Please wait before sending more messages." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateCheck.retryAfterSec) },
+        }
+      );
+    }
+
+    const bodyJson = await req.json();
+    const rawSpokenText = bodyJson?.spokenText;
+    const rawLanguage = bodyJson?.language ?? "English";
+    const rawScenario = bodyJson?.scenario ?? "";
+    const drillModeEnabled = Boolean(bodyJson?.drillModeEnabled ?? true);
+    const conversationHistory = bodyJson?.conversationHistory ?? [];
+    const selectedModel = typeof bodyJson?.selectedModel === "string" ? bodyJson.selectedModel.trim() : "";
+
+    if (!rawSpokenText || typeof rawSpokenText !== "string" || !rawSpokenText.trim()) {
       return NextResponse.json({ error: "Spoken text is required" }, { status: 400 });
     }
+    if (rawSpokenText.trim().length > MAX_SPOKEN_CHARS) {
+      return NextResponse.json(
+        { error: `Spoken text exceeds maximum allowed length (${MAX_SPOKEN_CHARS} characters).` },
+        { status: 400 }
+      );
+    }
+
+    const spokenText = rawSpokenText.trim();
+    const language = String(rawLanguage || "English").trim().slice(0, 40) || "English";
+    const scenario = String(rawScenario || "").trim().slice(0, MAX_SCENARIO_CHARS);
 
     // Build deduplicated server-only key pool (never trust or log client-submitted secrets)
     const keySet = new Set<string>();
@@ -75,7 +191,7 @@ export async function POST(req: NextRequest) {
           .map((turn: any) => {
             const roleLabel =
               String(turn?.sender || "").toLowerCase() === "user" ? "LEARNER" : "COACH";
-            return `${roleLabel}: ${String(turn?.text || "").trim()}`;
+            return `${roleLabel}: ${String(turn?.text || "").trim().slice(0, MAX_HISTORY_TURN_CHARS)}`;
           })
           .filter(Boolean)
       : [];
@@ -166,7 +282,7 @@ Reply ONLY with valid JSON:
                 contents: [{ role: "user", parts: [{ text: prompt }] }],
                 generationConfig: {
                   temperature: 0.75,
-                  maxOutputTokens: 512,
+                  maxOutputTokens: 350,
                   ...(isGemma ? {} : { responseMimeType: "application/json" }),
                 },
               }),

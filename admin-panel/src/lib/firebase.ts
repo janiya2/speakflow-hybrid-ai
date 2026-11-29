@@ -25,7 +25,9 @@ export const storage = getStorage(app);
 let appCheck: any = null;
 if (typeof window !== "undefined") {
   try {
-    (window as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    if (process.env.NODE_ENV !== "production") {
+      (window as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    }
     const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
     if (siteKey) {
       appCheck = initializeAppCheck(app, {
