@@ -797,6 +797,13 @@ export function detectOfflineGrammarMistake(spokenText: string, language: string
       { test: /\binformations\b|\badvices\b|\bfurnitures\b/, original: "informations / advices", correction: "information / advice", explanation: "These are uncountable nouns in English and do not take a plural 's'." },
       { test: /\bmuch\s+peoples?\b|\bmany\s+persons\b/, original: "much people / many persons", correction: "many people", explanation: "'People' is plural and pairs with 'many', not 'much'." },
       { test: /\bme\s+want\b/, original: "me want", correction: "I would like", explanation: "Use subject pronoun 'I' (not 'me') as the subject of a sentence." },
+      { test: /\bi\s+(like|want|need)\s+to\s+that\b/, original: "I want/like to that", correction: "I would like to do that", explanation: "Add an action verb like 'do' after 'to', or drop 'to' and say 'I want that'." },
+      { test: /\bmy\s+name\s+(?!is\b|was\b)[a-z]+\b/i, original: "my name [Name]", correction: "my name is ...", explanation: "Include the linking verb 'is' after 'my name'." },
+      { test: /\bwhat\s+you\s+(want|do|doing|say|mean|like|need)\b/, original: "what you ...", correction: "what do you ... / what are you ...", explanation: "Questions in English need an auxiliary verb ('do' or 'are') after 'what'." },
+      { test: /\bhow\s+much\s+it\s+cost\b/, original: "how much it cost", correction: "how much does it cost", explanation: "Use 'does' in questions with 'it': 'How much does it cost?'." },
+      { test: /\bi\s+(am\s+)?have\s+\d+\s+years?\b/, original: "I have ... years", correction: "I am ... years old", explanation: "In English, use 'am' + 'years old' for age, never 'have'." },
+      { test: /\bi\s+no\s+(understand|know|like|want|have)\b/, original: "I no understand/know", correction: "I don't understand / don't know", explanation: "Use 'don't' before verbs in negative English sentences." },
+      { test: /\b(i|we|they)\s+going\s+to\b/, original: "I/we going to", correction: "I am / we are going to", explanation: "Pair '-ing' verbs with 'am' or 'are' (e.g., 'I am going to')." },
     ];
     for (const r of enRules) {
       if (r.test.test(lower)) {
@@ -842,6 +849,13 @@ export function detectOfflineGrammarMistake(spokenText: string, language: string
     if (/\bvoglio\s+un\b/.test(lower)) {
       return { hasCorrection: true, original: "voglio un", correction: "vorrei un", explanation: "Per ordinare con gentilezza è meglio dire 'Vorrei...'.", targetPhrase: "Vorrei un caffè, per favore" };
     }
+  } else if (bundle.code === "pt") {
+    if (/\b(eu\s+)?sou\s+\d+\s+anos?\b/.test(lower)) {
+      return { hasCorrection: true, original: "eu sou ... anos", correction: "eu tenho ... anos", explanation: "Em português usa-se o verbo 'ter' para idade (Eu tenho 20 anos).", targetPhrase: "Eu tenho vinte anos" };
+    }
+    if (/\beu\s+gosto\s+(?!de\b|do\b|da\b|muito\b)[a-záéíóúãõç]+/.test(lower)) {
+      return { hasCorrection: true, original: "eu gosto ...", correction: "eu gosto de ...", explanation: "O verbo 'gostar' pede a preposição 'de' antes do substantivo (gosto de).", targetPhrase: "Eu gosto de viajar" };
+    }
   } else if (bundle.code === "ja") {
     if ((lower.includes("tabeta") || lower.includes("食べた")) && !lower.includes("mashita") && !lower.includes("ました")) {
       return { hasCorrection: true, original: "食べた", correction: "食べました", explanation: "丁寧な会話では「食べた」より「食べました」が自然です。", targetPhrase: "食べました" };
@@ -849,11 +863,110 @@ export function detectOfflineGrammarMistake(spokenText: string, language: string
     if (lower.includes("ますでした")) {
       return { hasCorrection: true, original: "〜ますでした", correction: "〜ました", explanation: "丁寧な過去形は「〜ますでした」ではなく「〜ました」を使います。", targetPhrase: "行きました" };
     }
+    if (lower.includes("いくました") || lower.includes("いったます")) {
+      return { hasCorrection: true, original: "いくました", correction: "行きました", explanation: "動詞の丁寧な過去形は「行きました」と言います。", targetPhrase: "昨日行きました" };
+    }
   } else if (bundle.code === "ko") {
     if ((lower.includes("bogo") || lower.includes("보고 싶어")) && !lower.includes("요")) {
       return { hasCorrection: true, original: "보고 싶어", correction: "보고 싶어요", explanation: "존댓말 표현으로 '-요'를 붙여서 '보고 싶어요'가 더 자연스럽습니다.", targetPhrase: "보고 싶어요" };
     }
+    if (lower.includes("갔어요 어제") || lower.includes("어제 가요")) {
+      return { hasCorrection: true, original: "어제 가요", correction: "어제 갔어요", explanation: "'어제'와 함께 쓸 때는 과거형 '-았/었어요'를 사용해요.", targetPhrase: "어제 갔어요" };
+    }
+  } else if (bundle.code === "zh") {
+    if (/我是\d+岁/.test(spokenText)) {
+      return { hasCorrection: true, original: "我是...岁", correction: "我今年二十岁", explanation: "在中文里说年龄时不需要加'是'，直接说'我二十岁'。", targetPhrase: "我今年二十岁" };
+    }
+    if (spokenText.includes("昨天我去") && !spokenText.includes("了")) {
+      return { hasCorrection: true, original: "昨天我去...", correction: "我昨天去了...", explanation: "表达昨天做过的事通常在动词后面加上'了'。", targetPhrase: "我昨天去了" };
+    }
+  } else if (bundle.code === "hi") {
+    if (spokenText.includes("मेरे को") || spokenText.includes("तेरे को")) {
+      return { hasCorrection: true, original: "मेरे को", correction: "मुझे", explanation: "शुद्ध और स्वाभाविक हिंदी में 'मेरे को' की जगह 'मुझे' का उपयोग करें।", targetPhrase: "मुझे यह पसंद है" };
+    }
+    if (spokenText.includes("कल") && spokenText.includes("जाता हूँ")) {
+      return { hasCorrection: true, original: "कल मैं जाता हूँ", correction: "कल मैं गया था", explanation: "'कल' (बीता हुआ) के साथ भूतकाल 'गया था / गई थी' का प्रयोग करें।", targetPhrase: "कल मैं गया था" };
+    }
+  } else if (bundle.code === "ta") {
+    if (spokenText.includes("நேற்று") && (spokenText.includes("போறேன்") || spokenText.includes("போகிறேன்"))) {
+      return { hasCorrection: true, original: "நேற்று போகிறேன்", correction: "நான் நேற்று சென்றேன்", explanation: "'நேற்று' (இறந்த காலம்) கூறும்போது 'சென்றேன் / போனேன்' என்று சொல்ல வேண்டும்.", targetPhrase: "நான் நேற்று சென்றேன்" };
+    }
+  } else if (bundle.code === "si") {
+    if (spokenText.includes("ඊයේ") && (spokenText.includes("යනවා") || spokenText.includes("එනවා"))) {
+      return { hasCorrection: true, original: "මම ඊයේ යනවා", correction: "මම ඊයේ ගියා", explanation: "'ඊයේ' ගැන කියද්දී අතීත කාලය ('ගියා' / 'ආවා') භාවිතා කරන්න.", targetPhrase: "මම ඊයේ ගියා" };
+    }
+    if (spokenText.includes("මට පුළුවන් නෑ")) {
+      return { hasCorrection: true, original: "මට පුළුවන් නෑ", correction: "මට බැහැ", explanation: "සිංහලෙන් නොහැකියාව කියද්දී 'පුළුවන් නෑ' වෙනුවට 'මට බැහැ' කියන්න.", targetPhrase: "මට කරන්න බැහැ" };
+    }
+  } else if (bundle.code === "ar") {
+    if (spokenText.includes("أمس") && (spokenText.includes("أذهب") || spokenText.includes("أروح"))) {
+      return { hasCorrection: true, original: "أذهب أمس", correction: "ذهبتُ أمس", explanation: "عند التحدث عن 'أمس' نستخدم الفعل الماضي مثل 'ذهبتُ أمس'.", targetPhrase: "ذهبتُ أمس" };
+    }
+  } else if (bundle.code === "ru") {
+    if (lower.includes("вчера") && (lower.includes("я иду") || lower.includes("еду"))) {
+      return { hasCorrection: true, original: "вчера я иду", correction: "вчера я ходил", explanation: "Со словом 'вчера' нужно использовать прошедшее время: 'я ходил / ездил'.", targetPhrase: "вчера я ходил" };
+    }
+    if (/мне\s+\d+\s+год\b/.test(lower) && !/1\s+год\b/.test(lower)) {
+      return { hasCorrection: true, original: "мне ... год", correction: "мне 20 лет", explanation: "С числами 5–20 в русском языке используется слово 'лет'.", targetPhrase: "мне двадцать лет" };
+    }
+  } else if (bundle.code === "tr") {
+    if (lower.includes("dün") && (lower.includes("gidiyorum") || lower.includes("geliyorum"))) {
+      return { hasCorrection: true, original: "dün gidiyorum", correction: "dün gittim", explanation: "'Dün' (geçmiş zaman) ile '-di' geçmiş zaman eki kullanılır: 'dün gittim'.", targetPhrase: "dün gittim" };
+    }
+  } else if (bundle.code === "nl") {
+    if (/\bik\s+heb\s+\d+\s+jaar\b/.test(lower)) {
+      return { hasCorrection: true, original: "ik heb ... jaar", correction: "ik ben ... jaar oud", explanation: "In het Nederlands gebruik je 'zijn' voor leeftijd: 'Ik ben 20 jaar'.", targetPhrase: "Ik ben twintig jaar" };
+    }
+  } else if (bundle.code === "sv") {
+    if (/\bjag\s+har\s+\d+\s+år\b/.test(lower)) {
+      return { hasCorrection: true, original: "jag har ... år", correction: "jag är ... år", explanation: "På svenska säger man 'Jag är 20 år', inte 'jag har'.", targetPhrase: "Jag är tjugo år" };
+    }
+  } else if (bundle.code === "id") {
+    if (lower.includes("kemarin") && lower.includes("akan")) {
+      return { hasCorrection: true, original: "kemarin saya akan", correction: "kemarin saya sudah", explanation: "Untuk waktu lampau ('kemarin'), gunakan kata 'sudah' bukan 'akan'.", targetPhrase: "kemarin saya sudah pergi" };
+    }
+  } else if (bundle.code === "th") {
+    if (spokenText.includes("เมื่อวาน") && spokenText.includes("จะไป")) {
+      return { hasCorrection: true, original: "เมื่อวานจะไป", correction: "เมื่อวานฉันไปมาแล้ว", explanation: "สำหรับอดีต ('เมื่อวาน') ให้ใช้ 'ไปมาแล้ว' แทน 'จะไป'", targetPhrase: "เมื่อวานฉันไปมาแล้ว" };
+    }
+  } else if (bundle.code === "vi") {
+    if (lower.includes("hôm qua") && lower.includes("sẽ")) {
+      return { hasCorrection: true, original: "hôm qua tôi sẽ", correction: "hôm qua tôi đã", explanation: "Với 'hôm qua', hãy dùng thì quá khứ 'đã' thay cho 'sẽ'.", targetPhrase: "hôm qua tôi đã đi" };
+    }
   }
 
   return { hasCorrection: false, original: "", correction: "", explanation: "", targetPhrase: "" };
+}
+
+/**
+ * Checks whether the learner spoke English (instead of target language) when practicing any non-English language.
+ */
+export function isEnglishInNonNativeSession(spokenText: string, language: string): boolean {
+  const bundle = resolveLanguageBundle(language);
+  if (bundle.code === "en") return false;
+
+  const trimmed = spokenText.trim();
+  if (trimmed.length < 3) return false;
+
+  const nonLatinRegexMap: Record<string, RegExp> = {
+    ja: /[\u3040-\u30ff\u4e00-\u9faf]/,
+    ko: /[\uac00-\ud7af\u1100-\u11ff]/,
+    zh: /[\u4e00-\u9fff]/,
+    hi: /[\u0900-\u097f]/,
+    ta: /[\u0b80-\u0bff]/,
+    si: /[\u0d80-\u0dff]/,
+    ar: /[\u0600-\u06ff]/,
+    ru: /[\u0400-\u04ff]/,
+    th: /[\u0e00-\u0e7f]/,
+  };
+
+  const nativeRegex = nonLatinRegexMap[bundle.code];
+  if (nativeRegex) {
+    // Non-Latin language: if user spoke pure ASCII English words and zero native characters
+    return !nativeRegex.test(trimmed) && /[a-zA-Z]{3,}/.test(trimmed);
+  }
+
+  // Latin-script languages (es, fr, de, it, pt, tr, nl, sv, id, vi): detect obvious English sentences
+  const englishPattern = /\b(what do you|where is|how much|can you|i want to|i would like|my name is|good morning|thank you|i don't know|please tell me)\b/i;
+  return englishPattern.test(trimmed);
 }

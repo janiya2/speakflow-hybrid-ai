@@ -13,6 +13,7 @@ import {
   resolveLanguageBundle,
   detectOfflineGrammarMistake,
   buildVariedOpeningQuestion,
+  isEnglishInNonNativeSession,
 } from "./language-pack-20";
 import { pickCategoryQuestion } from "./category-questions-20";
 
@@ -628,6 +629,19 @@ export async function initializeOnDeviceHybridModel(
         });
         isDeviceModelInitialized = true;
         console.info("[Firebase AI Logic Hybrid SDK] On-device Gemini Nano model initialized & ready (PREFER_ON_DEVICE).");
+        // Pre-warm Chrome Nano weights silently during coach intro greeting to prevent 30-75s cold-start lag
+        const win = window as any;
+        if (win?.ai?.languageModel?.create) {
+          win.ai.languageModel
+            .create({ systemPrompt: "Reply OK." })
+            .then(async (warmSession: any) => {
+              try {
+                await warmSession.prompt("OK");
+                warmSession.destroy?.();
+              } catch {}
+            })
+            .catch(() => {});
+        }
         return true;
       }
     } catch (initErr: any) {
@@ -645,6 +659,100 @@ export async function initializeOnDeviceHybridModel(
   })();
 
   return deviceModelInitPromise;
+}
+
+function applyHybridQualityAndScenarioGuard(
+  result: GrammarCorrectionResult,
+  options: HybridInferenceOptions
+): GrammarCorrectionResult {
+  const {
+    spokenText,
+    language,
+    scenario,
+    topicTitle = "",
+    category = "",
+    subCategory = "",
+    starterQuestions = [],
+    conversationHistory = [],
+  } = options;
+
+  const bundle = resolveLanguageBundle(language);
+  const recentBotTexts = conversationHistory
+    .filter((h) => String(h.sender || "").toLowerCase() !== "user")
+    .slice(-8)
+    .map((h) => String(h.text || "").toLowerCase());
+
+  const scenarioNextQ = pickCategoryQuestion({
+    langCode: bundle.code,
+    category,
+    subCategory,
+    title: topicTitle,
+    scenario,
+    userSpeech: spokenText,
+    starterQuestions,
+    recentBotTexts,
+  });
+
+  // 1. Cross-language grammar safety net across ALL 20 languages (catches errors small on-device models miss)
+  const grammarRule = detectOfflineGrammarMistake(spokenText, language);
+  if (grammarRule.hasCorrection && !result.hasCorrection) {
+    return {
+      ...result,
+      hasCorrection: true,
+      original: grammarRule.original,
+      correction: grammarRule.correction,
+      explanation: grammarRule.explanation,
+      targetPhrase: grammarRule.targetPhrase || grammarRule.correction,
+      spokenReply: bundle.correctionPromptTemplate(grammarRule.correction),
+      nextQuestion: result.nextQuestion?.trim() || scenarioNextQ,
+    };
+  }
+
+  // 2. Strict immersion guard across all 19 non-English languages when learner speaks English
+  if (isEnglishInNonNativeSession(spokenText, language) && !result.hasCorrection) {
+    const sampleTurn = bundle.dialogueTurns[0];
+    const targetPhrase = sampleTurn?.reply || scenarioNextQ;
+    return {
+      ...result,
+      hasCorrection: true,
+      original: spokenText.trim(),
+      correction: targetPhrase,
+      explanation: `Practice responding in ${language} instead of English — try saying "${targetPhrase}".`,
+      targetPhrase,
+      spokenReply: bundle.correctionPromptTemplate(targetPhrase),
+      nextQuestion: scenarioNextQ,
+    };
+  }
+
+  // 3. Scenario-lock & anti-meta-filler guard (prevents Gemini Nano drifting off topic like "communication style")
+  const combinedLower = `${result.spokenReply} ${result.nextQuestion}`.toLowerCase();
+  const driftedOffTopic =
+    combinedLower.includes("communication style") ||
+    combinedLower.includes("thinking about conversations") ||
+    combinedLower.includes("perfectly natural way to respond") ||
+    combinedLower.includes("making yourself clearer") ||
+    combinedLower.includes("skill you'd like to improve");
+
+  if (driftedOffTopic) {
+    const topicLabel = topicTitle || category || "our scenario";
+    return {
+      ...result,
+      spokenReply:
+        bundle.code === "en"
+          ? `Let's stay right inside ${topicLabel} together.`
+          : bundle.dialogueTurns[0]?.reply || result.spokenReply,
+      nextQuestion: scenarioNextQ,
+    };
+  }
+
+  if (!result.nextQuestion || !result.nextQuestion.trim()) {
+    return {
+      ...result,
+      nextQuestion: scenarioNextQ,
+    };
+  }
+
+  return result;
 }
 
 /**
@@ -739,29 +847,27 @@ export async function executeHybridInference(
         .map((h) => `${h.sender}: ${h.text}`)
         .join("\n");
 
-      const prompt = `You are a native ${language} speaking tutor conducting an immersive conversation drill.
-Topic & Category Context: "${richScenario || scenario}"
-Student's latest speech: "${spokenText}"
-${historyContext ? `Recent conversation history (NEVER repeat prior questions or stock phrases):\n${historyContext}\n` : ""}
+      const prompt = `TOPIC LOCK: "${topicTitle || scenario}" (${category || "Conversation"} in ${language}).
+History:
+${historyContext || "(Start of call)"}
+Learner said: "${spokenText}"
 
-Evaluate the student's speech:
-1. Stay 100% locked inside the chosen Category (${category || "Conversation"}) & Topic (${topicTitle || scenario}).
-2. Detect any grammatical errors or unnatural phrasing in ${language}.
-3. Formulate a natural, spontaneous conversational response strictly in ${language} native script (zero English unless target language is English).
-4. Ask a fresh, creative, category-specific follow-up question in ${language} exploring a new angle — NEVER repeat previous questions.
+Rules:
+- Stay 100% in-character inside "${topicTitle || scenario}". NEVER discuss "communication style" or generic chit-chat.
+- Strictly check grammar/phrasing in ${language}${language.toLowerCase() !== "english" ? ` (if learner spoke English instead of ${language}, set hasCorrection=true and translate to natural ${language})` : ""}. If ANY mistake exists, set hasCorrection=true with correction, short explanation, and targetPhrase.
+- Keep spokenReply + nextQuestion crisp (max 22 words total) and strictly in ${language} native script.
+- Return ONLY JSON: {"hasCorrection":boolean,"original":string,"correction":string,"explanation":string,"targetPhrase":string,"spokenReply":string,"nextQuestion":string}`;
 
-Respond strictly with a JSON object matching this schema:
-{
-  "hasCorrection": boolean,
-  "original": "exact error phrase or empty string",
-  "correction": "corrected native phrase or empty string",
-  "explanation": "brief grammar explanation or empty string",
-  "targetPhrase": "key phrase to repeat or empty string",
-  "spokenReply": "natural coach reply in ${language}",
-  "nextQuestion": "follow-up question in ${language}"
-}`;
-
-      const sdkResult = await model.generateContent(prompt);
+      const sdkPromise = model.generateContent(prompt);
+      const sdkResult =
+        modeSetting === "auto"
+          ? await Promise.race([
+              sdkPromise,
+              new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error("Hybrid SDK soft timeout (20s) — switching to fast Cloud")), 20000)
+              ),
+            ])
+          : await sdkPromise;
       const rawText = sdkResult.response.text();
       const inferenceSource =
         sdkResult.response?.inferenceSource ?? (sdkResult as any).inferenceSource;
@@ -774,22 +880,25 @@ Respond strictly with a JSON object matching this schema:
         `[Firebase AI Logic Hybrid SDK] mode=${mode} | inferenceSource=${inferenceSource ?? (isLocalDevice ? "on_device" : "in_cloud")} | model=${isLocalDevice ? "gemini-nano" : cloudModelName} | latency=${latency}ms`
       );
 
-      return {
-        hasCorrection: Boolean(parsed.hasCorrection),
-        original: parsed.original || "",
-        correction: parsed.correction || "",
-        explanation: parsed.explanation || "",
-        targetPhrase: parsed.targetPhrase || parsed.correction || "",
-        spokenReply: parsed.spokenReply || "Got it — let's continue!",
-        nextQuestion: parsed.nextQuestion || "",
-        engineUsed: isLocalDevice ? "ON_DEVICE_NANO" : "CLOUD_GEMINI_FLASH",
-        latencyMs: latency,
-        isOfflineFallback: false,
-        modelIdentifier: isLocalDevice
-          ? "Firebase AI Logic (On-Device Gemini Nano)"
-          : `Firebase AI Logic (Cloud ${cloudModelName})`,
-        telemetryRoute: "FIREBASE_HYBRID_SDK",
-      };
+      return applyHybridQualityAndScenarioGuard(
+        {
+          hasCorrection: Boolean(parsed.hasCorrection),
+          original: parsed.original || "",
+          correction: parsed.correction || "",
+          explanation: parsed.explanation || "",
+          targetPhrase: parsed.targetPhrase || parsed.correction || "",
+          spokenReply: parsed.spokenReply || "Got it — let's continue!",
+          nextQuestion: parsed.nextQuestion || "",
+          engineUsed: isLocalDevice ? "ON_DEVICE_NANO" : "CLOUD_GEMINI_FLASH",
+          latencyMs: latency,
+          isOfflineFallback: false,
+          modelIdentifier: isLocalDevice
+            ? "Firebase AI Logic (On-Device Gemini Nano)"
+            : `Firebase AI Logic (Cloud ${cloudModelName})`,
+          telemetryRoute: "FIREBASE_HYBRID_SDK",
+        },
+        options
+      );
     }
     } catch (sdkErr: any) {
       const msg = String(sdkErr?.message || sdkErr || "");
@@ -843,20 +952,23 @@ Respond strictly with a JSON object matching this schema:
           console.info(
             `[SpeakFlow Cloud Failover] route=/api/chat | inferenceSource=in_cloud | model=${data.modelIdentifier || data.modelUsed || "gemini-3.5-flash"} | latency=${latency}ms`
           );
-          return {
-            hasCorrection: Boolean(data.hasCorrection),
-            original: data.original || "",
-            correction: data.correction || "",
-            explanation: data.explanation || "",
-            targetPhrase: data.targetPhrase || data.correction || "",
-            spokenReply: data.spokenReply,
-            nextQuestion: data.nextQuestion || "",
-            engineUsed: "CLOUD_GEMINI_FLASH",
-            latencyMs: latency,
-            isOfflineFallback: false,
-            modelIdentifier: `Direct Gemini Server Fallback (${data.modelIdentifier || data.modelUsed || "gemini-3.5-flash"})`,
-            telemetryRoute: "DIRECT_GEMINI_SERVER_FALLBACK",
-          };
+          return applyHybridQualityAndScenarioGuard(
+            {
+              hasCorrection: Boolean(data.hasCorrection),
+              original: data.original || "",
+              correction: data.correction || "",
+              explanation: data.explanation || "",
+              targetPhrase: data.targetPhrase || data.correction || "",
+              spokenReply: data.spokenReply,
+              nextQuestion: data.nextQuestion || "",
+              engineUsed: "CLOUD_GEMINI_FLASH",
+              latencyMs: latency,
+              isOfflineFallback: false,
+              modelIdentifier: `Direct Gemini Server Fallback (${data.modelIdentifier || data.modelUsed || "gemini-3.5-flash"})`,
+              telemetryRoute: "DIRECT_GEMINI_SERVER_FALLBACK",
+            },
+            options
+          );
         }
       } else {
         cloudFailoverCooldownUntil = Date.now() + 60000;
