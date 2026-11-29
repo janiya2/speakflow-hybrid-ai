@@ -92,18 +92,32 @@ class _PaywallScreenState extends State<PaywallScreen> {
               final userData = (userSnap.hasData && userSnap.data != null && userSnap.data!.exists)
                   ? (userSnap.data!.data() as Map<String, dynamic>? ?? {})
                   : <String, dynamic>{};
-              final tierRaw = (userData['subscriptionTier'] ?? '').toString().trim().toLowerCase();
+              final localTier = (AuthSessionService.savedActiveTier ?? '').trim().toLowerCase();
+              final tierRaw = (userData['subscriptionTier'] ?? localTier).toString().trim().toLowerCase();
               final bool isCurrentPro = userData['isVipMonthly'] == true ||
                   userData['isVip'] == true ||
+                  AuthSessionService.isDemoVip ||
                   (tierRaw.isNotEmpty && tierRaw != 'free');
-              final int activeTierIdx = isCurrentPro ? _resolveActiveTierIndex(userData) : -1;
+              final int activeTierIdx = isCurrentPro
+                  ? _resolveActiveTierIndex({
+                      ...userData,
+                      if ((userData['subscriptionTier'] ?? '').toString().isEmpty && localTier.isNotEmpty)
+                        'subscriptionTier': localTier,
+                      if ((userData['vipPackageName'] ?? '').toString().isEmpty &&
+                          AuthSessionService.savedActivePlan != null)
+                        'vipPackageName': AuthSessionService.savedActivePlan,
+                    })
+                  : -1;
               final String activePlanName = (userData['vipPackageName'] ??
                       userData['subscriptionPlan'] ??
+                      AuthSessionService.savedActivePlan ??
                       (activeTierIdx == 2
                           ? 'Yearly VIP Pass'
                           : activeTierIdx == 1
                               ? 'Monthly Pro Pass'
-                              : 'Weekly Pro Plan'))
+                              : activeTierIdx == 0
+                                  ? 'Weekly Pro Trial'
+                                  : 'SpeakFlow Pro'))
                   .toString();
 
               if (isCurrentPro && activeTierIdx >= 0 && !_userPickedTier) {

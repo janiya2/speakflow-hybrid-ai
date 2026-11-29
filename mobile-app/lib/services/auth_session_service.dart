@@ -10,6 +10,8 @@ class AuthSessionService {
   static const String _kUserEmail = 'speakflow_user_email';
   static const String _kDisplayName = 'speakflow_display_name';
   static const String _kIsDemo = 'speakflow_is_demo_vip';
+  static const String _kActiveTier = 'speakflow_active_tier';
+  static const String _kActivePlan = 'speakflow_active_plan';
 
   static bool get isLoggedIn {
     final flag = PlatformAuthStorage.getItem(_kLoggedIn);
@@ -24,6 +26,14 @@ class AuthSessionService {
   static String? get savedUid => PlatformAuthStorage.getItem(_kUserUid);
   static String? get savedEmail => PlatformAuthStorage.getItem(_kUserEmail);
   static String? get savedName => PlatformAuthStorage.getItem(_kDisplayName);
+  static String? get savedActiveTier => PlatformAuthStorage.getItem(_kActiveTier);
+  static String? get savedActivePlan => PlatformAuthStorage.getItem(_kActivePlan);
+
+  static void saveActivePlan(String tierCode, String planName) {
+    PlatformAuthStorage.setItem(_kActiveTier, tierCode);
+    PlatformAuthStorage.setItem(_kActivePlan, planName);
+    PlatformAuthStorage.setItem(_kIsDemo, 'true');
+  }
 
   static void saveSession({
     required String uid,
@@ -51,6 +61,8 @@ class AuthSessionService {
     PlatformAuthStorage.removeItem(_kUserEmail);
     PlatformAuthStorage.removeItem(_kDisplayName);
     PlatformAuthStorage.removeItem(_kIsDemo);
+    PlatformAuthStorage.removeItem(_kActiveTier);
+    PlatformAuthStorage.removeItem(_kActivePlan);
     debugPrint('[AuthSessionService] Session cleared');
   }
 

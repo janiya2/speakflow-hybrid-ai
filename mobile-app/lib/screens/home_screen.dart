@@ -639,7 +639,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void _checkAndPromptPaywall(Map<String, dynamic>? data) {
     if (_hasCheckedPaywallPrompt) return;
     _hasCheckedPaywallPrompt = true;
-    final tier = (data?['subscriptionTier'] ?? '').toString().trim().toLowerCase();
+    final localTier = (AuthSessionService.savedActiveTier ?? '').trim().toLowerCase();
+    final tier = (data?['subscriptionTier'] ?? localTier).toString().trim().toLowerCase();
     final isVip = data?['isVipMonthly'] == true ||
         data?['isVip'] == true ||
         (tier.isNotEmpty && tier != 'free');
@@ -5434,227 +5435,268 @@ class _HomeScreenState extends State<HomeScreen> {
   // -------------------------------------------------------------
   // TAB 3: SUBSCRIPTIONS & VIP PRACTICE PLANS
   // -------------------------------------------------------------
+  int _resolveActiveTierIndex(Map<dynamic, dynamic> userData) {
+    final localTier = (AuthSessionService.savedActiveTier ?? '').trim().toLowerCase();
+    final tierCode = (userData['subscriptionTier'] ?? localTier).toString().trim().toLowerCase();
+    if (tierCode == 'yearly') return 2;
+    if (tierCode == 'monthly') return 1;
+    if (tierCode == 'weekly') return 0;
+    final planName = (userData['vipPackageName'] ??
+            userData['subscriptionPlan'] ??
+            AuthSessionService.savedActivePlan ??
+            '')
+        .toString()
+        .toLowerCase();
+    if (planName.contains('year')) return 2;
+    if (planName.contains('month')) return 1;
+    if (planName.contains('week')) return 0;
+    return -1;
+  }
+
   Widget _buildPackagesAndStoreTab() {
     final user = FirebaseAuth.instance.currentUser;
 
-    return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance.collection('lang_settings').doc('time_limits').snapshots(),
-      builder: (context, limitsSnap) {
-        final limitsData = (limitsSnap.hasData && limitsSnap.data != null && limitsSnap.data!.exists)
-            ? (limitsSnap.data!.data() as Map<String, dynamic>?) ?? {}
-            : {};
-        final int dailyFreeLimit = (limitsData['dailyFreeMinutes'] is num)
-            ? (limitsData['dailyFreeMinutes'] as num).toInt()
-            : 10;
+    return Column(
+      children: [
+        // Sticky Header Bar matching Home Tab (App Logo, Language Selector, Theme Toggle)
+        _buildStickyHomeHeader(),
+        Expanded(
+          child: StreamBuilder<DocumentSnapshot>(
+            stream: FirebaseFirestore.instance.collection('lang_settings').doc('time_limits').snapshots(),
+            builder: (context, limitsSnap) {
+              final limitsData = (limitsSnap.hasData && limitsSnap.data != null && limitsSnap.data!.exists)
+                  ? (limitsSnap.data!.data() as Map<String, dynamic>?) ?? {}
+                  : {};
+              final int dailyFreeLimit = (limitsData['dailyFreeMinutes'] is num)
+                  ? (limitsData['dailyFreeMinutes'] as num).toInt()
+                  : 10;
 
-        return StreamBuilder<DocumentSnapshot>(
-          stream: FirebaseFirestore.instance.collection('lang_settings').doc('subscription_plans').snapshots(),
-          builder: (context, subSnap) {
-            final Map<dynamic, dynamic> subData = (subSnap.hasData && subSnap.data != null && subSnap.data!.exists)
-                ? (subSnap.data!.data() as Map<dynamic, dynamic>?) ?? {}
-                : {};
+              return StreamBuilder<DocumentSnapshot>(
+                stream: FirebaseFirestore.instance.collection('lang_settings').doc('subscription_plans').snapshots(),
+                builder: (context, subSnap) {
+                  final Map<dynamic, dynamic> subData = (subSnap.hasData && subSnap.data != null && subSnap.data!.exists)
+                      ? (subSnap.data!.data() as Map<dynamic, dynamic>?) ?? {}
+                      : {};
 
-            return StreamBuilder<DocumentSnapshot>(
-              stream: user != null
-                  ? FirebaseFirestore.instance.collection('lang_users').doc(user.uid).snapshots()
-                  : const Stream.empty(),
-              builder: (context, userSnap) {
-                final Map<dynamic, dynamic> userData = (userSnap.hasData && userSnap.data != null && userSnap.data!.exists)
-                    ? (userSnap.data!.data() as Map<dynamic, dynamic>?) ?? {}
-                    : {};
+                  return StreamBuilder<DocumentSnapshot>(
+                    stream: user != null
+                        ? FirebaseFirestore.instance.collection('lang_users').doc(user.uid).snapshots()
+                        : const Stream.empty(),
+                    builder: (context, userSnap) {
+                      final Map<dynamic, dynamic> userData = (userSnap.hasData && userSnap.data != null && userSnap.data!.exists)
+                          ? (userSnap.data!.data() as Map<dynamic, dynamic>?) ?? {}
+                          : {};
 
-                final bool isVip = userData['isVip'] == true || userData['isVipMonthly'] == true || AuthSessionService.isDemoVip;
-                final String today = DateTime.now().toIso8601String().substring(0, 10);
-                final String? lastDate = userData['lastUsageDate'] as String?;
-                final int usedToday = (lastDate == today) ? ((userData['dailyMinutesUsed'] as num?)?.toInt() ?? 0) : 0;
+                      final String localTier = (AuthSessionService.savedActiveTier ?? '').trim().toLowerCase();
+                      final bool isVip = userData['isVip'] == true ||
+                          userData['isVipMonthly'] == true ||
+                          AuthSessionService.isDemoVip ||
+                          (localTier.isNotEmpty && localTier != 'free');
+                      final int activeTierIdx = isVip ? _resolveActiveTierIndex(userData) : -1;
+                      final String today = DateTime.now().toIso8601String().substring(0, 10);
+                      final String? lastDate = userData['lastUsageDate'] as String?;
+                      final int usedToday = (lastDate == today) ? ((userData['dailyMinutesUsed'] as num?)?.toInt() ?? 0) : 0;
 
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
-                  child: isVip
-                      ? _buildVipActiveDashboard(userData, subData)
-                      : _buildNonVipSubscriptionView(userData, subData, dailyFreeLimit, usedToday),
-                );
-              },
-            );
-          },
-        );
-      },
+                      return SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
+                        child: _buildUnifiedPlansContent(
+                          userData: userData,
+                          subData: subData,
+                          dailyFreeLimit: dailyFreeLimit,
+                          usedToday: usedToday,
+                          isVip: isVip,
+                          activeTierIdx: activeTierIdx,
+                        ),
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
-  /// Active VIP Subscriber View
-  Widget _buildVipActiveDashboard(Map<dynamic, dynamic> userData, Map<dynamic, dynamic> subData) {
-    final String planName = userData['vipPackageName'] ?? userData['subscriptionPlan'] ?? 'SpeakFlow VIP Pass';
-    final bool hasTrial = userData['hasTrialActive'] == true;
-    final String currentTier = userData['subscriptionTier']?.toString().toLowerCase() ?? '';
-    final bool isYearly = currentTier == 'yearly' || planName.toLowerCase().contains('year');
+  /// Unified Plans Tab UI (Shows Hero Art + Active Package Status + ALL 3 Packages & Prices)
+  Widget _buildUnifiedPlansContent({
+    required Map<dynamic, dynamic> userData,
+    required Map<dynamic, dynamic> subData,
+    required int dailyFreeLimit,
+    required int usedToday,
+    required bool isVip,
+    required int activeTierIdx,
+  }) {
+    final int trialDays = (subData['trialDays'] is num) ? (subData['trialDays'] as num).toInt() : 3;
+    final String weeklyName = subData['weeklyName'] ?? 'Weekly Pro Trial';
+    final String weeklyPrice = subData['weeklyPrice'] ?? '\$1.99';
+    final String monthlyName = subData['monthlyName'] ?? 'Monthly Pro Pass';
+    final String monthlyPrice = subData['monthlyPrice'] ?? '\$3.99';
     final String yearlyName = subData['yearlyName'] ?? 'Yearly VIP Pass';
-    final String yearlyPrice = subData['yearlyPrice'] ?? '\$39.99';
+    final String yearlyPrice = subData['yearlyPrice'] ?? '\$39.00';
     final String yearlySavings = subData['yearlySavings'] ?? 'Save 92%';
+
+    final String activePlanName = (userData['vipPackageName'] ??
+            userData['subscriptionPlan'] ??
+            AuthSessionService.savedActivePlan ??
+            (activeTierIdx == 2
+                ? yearlyName
+                : activeTierIdx == 1
+                    ? monthlyName
+                    : activeTierIdx == 0
+                        ? weeklyName
+                        : 'SpeakFlow Pro Pass'))
+        .toString();
+    final bool hasTrial = userData['hasTrialActive'] == true || activeTierIdx == 0;
+    final int remainingFree = (dailyFreeLimit - usedToday).clamp(0, dailyFreeLimit);
+    final double usedPct = (usedToday / dailyFreeLimit).clamp(0.0, 1.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. VIP Active Hero Card
+        // 1. Custom 3D Learner + Robot Coach Hero Card (Matches Paywall Popup Artwork)
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(22),
+          height: 176,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF312E81), Color(0xFF1E1B4B), Color(0xFF0F172A)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            color: _isDarkMode ? const Color(0xFF1E293B) : const Color(0xFFE8F0FE),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: const Color(0xFFF59E0B).withOpacity(0.55),
-              width: 1.5,
+              color: _isDarkMode
+                  ? const Color(0xFF6366F1).withValues(alpha: 0.45)
+                  : Colors.white,
+              width: 1.8,
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFFF59E0B).withOpacity(0.2),
+                color: const Color(0xFF4F46E5).withValues(alpha: _isDarkMode ? 0.25 : 0.14),
                 blurRadius: 20,
-                offset: const Offset(0, 6),
+                offset: const Offset(0, 8),
               ),
             ],
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.asset(
+                  'assets/images/paywall_pro_hero.jpg',
+                  fit: BoxFit.cover,
+                  alignment: Alignment.center,
+                  errorBuilder: (_, __, ___) => Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Color(0xFF4F46E5), Color(0xFF7C3AED)],
                       ),
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFF59E0B).withOpacity(0.35),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 14),
-                        const SizedBox(width: 5),
-                        Text(
-                          hasTrial ? 'FREE TRIAL ACTIVE' : 'VIP ACTIVE',
+                    child: const Center(
+                      child: Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 54),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 60,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.transparent,
+                          const Color(0xFF0F172A).withValues(alpha: 0.35),
+                        ],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 10,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(radius: 3.5, backgroundColor: Color(0xFF10B981)),
+                            SizedBox(width: 6),
+                            Text(
+                              '8 AI Coaches \u2022 20 Languages',
+                              style: TextStyle(
+                                color: Color(0xFF0F172A),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: isVip
+                                ? const [Color(0xFF10B981), Color(0xFF059669)]
+                                : const [Color(0xFF4F46E5), Color(0xFF7C3AED)],
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          isVip ? 'PRO ACTIVE' : 'SPEAKFLOW PRO',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 10.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.5,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withOpacity(0.18),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4)),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.check_circle, color: Color(0xFF34D399), size: 12),
-                        SizedBox(width: 4),
-                        Text(
-                          'Uncapped Speaking',
-                          style: TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.bold, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                planName,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Full VIP Access unlocked • All 6 AI Coaches & zero daily minute limits.',
-                style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 12, height: 1.35),
-              ),
-              const SizedBox(height: 18),
-              // Action Buttons Row
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        setState(() => _currentTabIndex = 0);
-                      },
-                      icon: const Icon(Icons.phone_in_talk_rounded, size: 16),
-                      label: const Text('Start Practice Call', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF6366F1),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        elevation: 2,
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  OutlinedButton.icon(
-                    onPressed: () => _showManageSubscriptionDialog(planName),
-                    icon: const Icon(Icons.settings_outlined, size: 15),
-                    label: const Text('Manage', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white70,
-                      side: BorderSide(color: Colors.white.withOpacity(0.2)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
 
-        // Upgrade Option Card: for users on Weekly or Monthly to easily upgrade to Yearly
-        if (!isYearly) ...[
-          const SizedBox(height: 16),
+        const SizedBox(height: 14),
+
+        // 2. Active Membership Banner OR Free Quota Card
+        if (isVip)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: _isDarkMode
-                    ? const [Color(0xFF2E1C0C), Color(0xFF1E293B)]
-                    : const [Color(0xFFFFFBEB), Colors.white],
+                    ? const [Color(0xFF064E3B), Color(0xFF0F172A)]
+                    : const [Color(0xFFECFDF5), Colors.white],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(22),
               border: Border.all(
-                color: const Color(0xFFF59E0B).withOpacity(0.7),
+                color: const Color(0xFF10B981).withValues(alpha: 0.65),
                 width: 1.5,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFF59E0B).withOpacity(0.16),
+                  color: const Color(0xFF10B981).withValues(alpha: 0.14),
                   blurRadius: 16,
-                  offset: const Offset(0, 4),
+                  offset: const Offset(0, 5),
                 ),
               ],
             ),
@@ -5665,301 +5707,161 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B).withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.5)),
-                      ),
-                      child: Text(
-                        '★ UPGRADE & $yearlySavings',
-                        style: const TextStyle(
-                          color: Color(0xFFFBBF24),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.4,
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF10B981), Color(0xFF059669)],
                         ),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.verified_rounded, color: Colors.white, size: 13),
+                          const SizedBox(width: 5),
+                          Text(
+                            hasTrial && activeTierIdx == 0 ? 'TRIAL ACTIVE' : 'ACTIVE PACKAGE',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Text(
-                      '$yearlyPrice / yr',
+                      'Uncapped Speaking',
                       style: TextStyle(
-                        color: _isDarkMode ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
+                        color: _isDarkMode ? const Color(0xFF34D399) : const Color(0xFF059669),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  activePlanName,
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'All 8 AI Coaches & 20 Languages unlocked with zero daily minute limits.',
+                  style: TextStyle(color: _textSecondary, fontSize: 11.5, height: 1.35),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => setState(() => _currentTabIndex = 0),
+                        icon: const Icon(Icons.phone_in_talk_rounded, size: 16),
+                        label: const Text('Start Practice Call', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4F46E5),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      onPressed: () => _showManageSubscriptionDialog(activePlanName),
+                      icon: const Icon(Icons.settings_outlined, size: 15),
+                      label: const Text('Manage', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _textPrimary,
+                        side: BorderSide(color: _borderSubtle),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: _bgCard,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _borderSubtle),
+              boxShadow: _cardShadow,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF6366F1).withValues(alpha: 0.18),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.timer_outlined, color: Color(0xFF6366F1), size: 16),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Standard Free Tier',
+                          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold, fontSize: 13.5),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: remainingFree <= 2
+                            ? const Color(0xFFEF4444).withValues(alpha: 0.18)
+                            : const Color(0xFF10B981).withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '$remainingFree mins left today',
+                        style: TextStyle(
+                          color: remainingFree <= 2 ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                Text(
-                  'Upgrade to $yearlyName 👑',
-                  style: TextStyle(
-                    color: _textPrimary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 17,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: usedPct,
+                    backgroundColor: _isDarkMode ? Colors.white12 : const Color(0xFFE2E8F0),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      remainingFree <= 2 ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                    ),
+                    minHeight: 6,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 Text(
-                  'Lock in 12 months of unlimited AI speaking practice at the lowest price (~${_calculateWeeklyFromYearly(yearlyPrice)}/wk). Google Play automatically prorates your remaining $planName time.',
-                  style: TextStyle(
-                    color: _textSecondary,
-                    fontSize: 11.5,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () => _purchaseSubscriptionTier(2, 0, yearlyName),
-                    icon: const Icon(Icons.upgrade_rounded, size: 18),
-                    label: Text(
-                      'Upgrade to $yearlyName ($yearlyPrice/yr)',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF59E0B),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      elevation: 0,
-                    ),
-                  ),
+                  'Used $usedToday of $dailyFreeLimit free daily minutes. Choose any Pro plan below for unlimited AI practice.',
+                  style: TextStyle(color: _textSecondary, fontSize: 11),
                 ),
               ],
             ),
           ),
-        ] else ...[
-          const SizedBox(height: 16),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: _isDarkMode ? const Color(0xFFF59E0B).withOpacity(0.12) : const Color(0xFFFEF3C7),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.5)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.verified, color: Color(0xFFFBBF24), size: 18),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'You are enjoying our top-tier Yearly VIP membership with maximum benefits!',
-                    style: TextStyle(
-                      color: _isDarkMode ? Colors.white.withOpacity(0.85) : const Color(0xFF78350F),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-
-        const SizedBox(height: 22),
-
-        // 2. Unlocked VIP Benefits Grid
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF59E0B).withOpacity(0.18),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.star_rounded, color: Color(0xFFFBBF24), size: 16),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              'Your VIP Privileges & Features',
-              style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 12),
-
-        _buildBenefitCard(
-          icon: Icons.all_inclusive_rounded,
-          iconColor: const Color(0xFFFBBF24),
-          title: 'Unlimited Spoken Minutes',
-          desc: 'Zero daily quota limits. Practice speaking as long as you want every day.',
-        ),
-        _buildBenefitCard(
-          icon: Icons.face_rounded,
-          iconColor: const Color(0xFF818CF8),
-          title: 'All 6 Native 60 FPS AI Coaches',
-          desc: 'Full access to Emma, Sarah, Kenji, Aoi, Min-jun, and Carlos with real HD video.',
-        ),
-        _buildBenefitCard(
-          icon: Icons.spellcheck_rounded,
-          iconColor: const Color(0xFF34D399),
-          title: 'Instant Pronunciation & Grammar Drills',
-          desc: 'AI detects spoken mistakes in real-time and explains corrections instantly.',
-        ),
-        _buildBenefitCard(
-          icon: Icons.theater_comedy_rounded,
-          iconColor: const Color(0xFFF472B6),
-          title: 'Custom Roleplay & Scenario Creator',
-          desc: 'Generate custom practice scenarios for job interviews, travel, dating, or exams.',
-        ),
-        _buildBenefitCard(
-          icon: Icons.bolt_rounded,
-          iconColor: const Color(0xFF38BDF8),
-          title: 'Priority Ultra-Low Latency Cloud',
-          desc: 'Enjoy rapid voice responses powered by dedicated high-speed AI inference.',
-        ),
-        _buildBenefitCard(
-          icon: Icons.block_rounded,
-          iconColor: const Color(0xFFA78BFA),
-          title: '100% Ad-Free Experience',
-          desc: 'Zero interruptions, pure immersive conversation from start to finish.',
-        ),
-
-        const SizedBox(height: 24),
-        _buildTrustGuaranteesCard(),
-      ],
-    );
-  }
-
-  /// Non-VIP Subscription Options View
-  Widget _buildNonVipSubscriptionView(
-    Map<dynamic, dynamic> userData,
-    Map<dynamic, dynamic> subData,
-    int dailyFreeLimit,
-    int usedToday,
-  ) {
-    final int trialDays = (subData['trialDays'] is num) ? (subData['trialDays'] as num).toInt() : 3;
-    final String weeklyName = subData['weeklyName'] ?? 'Weekly Access';
-    final String weeklyPrice = subData['weeklyPrice'] ?? '\$9.99';
-    final String monthlyName = subData['monthlyName'] ?? 'Monthly Pro';
-    final String monthlyPrice = subData['monthlyPrice'] ?? '\$19.99';
-    final String yearlyName = subData['yearlyName'] ?? 'Yearly VIP';
-    final String yearlyPrice = subData['yearlyPrice'] ?? '\$39.99';
-    final String yearlySavings = subData['yearlySavings'] ?? 'Save 92%';
-
-    final int remainingFree = (dailyFreeLimit - usedToday).clamp(0, dailyFreeLimit);
-    final double usedPct = (usedToday / dailyFreeLimit).clamp(0.0, 1.0);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Page Header
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF6366F1), Color(0xFF4F46E5)],
-                ),
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF6366F1).withOpacity(0.3),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Unlock Full AI Speaking Access 🚀',
-                    style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold, fontSize: 17),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Practice anytime with 6 native AI coaches. Real 60 FPS video & zero limits.',
-                    style: TextStyle(color: _textSecondary, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 16),
-
-        // Free Daily Quota Status Card
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: _bgCard,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _borderSubtle),
-            boxShadow: _cardShadow,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF6366F1).withOpacity(0.2),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.timer_outlined, color: Color(0xFF818CF8), size: 16),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Standard Free Tier',
-                        style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: remainingFree <= 2 ? const Color(0xFFEF4444).withOpacity(0.2) : const Color(0xFF10B981).withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      '$remainingFree mins left today',
-                      style: TextStyle(
-                        color: remainingFree <= 2 ? const Color(0xFFF87171) : const Color(0xFF34D399),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: usedPct,
-                  backgroundColor: _isDarkMode ? Colors.white12 : const Color(0xFFE2E8F0),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    remainingFree <= 2 ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-                  ),
-                  minHeight: 6,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Used $usedToday of $dailyFreeLimit free daily minutes. Upgrade to VIP to speak without limits.',
-                style: TextStyle(color: _textSecondary, fontSize: 10.5),
-              ),
-            ],
-          ),
-        ),
 
         const SizedBox(height: 20),
 
@@ -5968,20 +5870,20 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Select a VIP Plan',
-              style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold, fontSize: 16),
+              isVip ? 'All Pro Plans & Pricing' : 'Choose Your Pro Plan',
+              style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w900, fontSize: 16.5),
             ),
             if (trialDays > 0)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withOpacity(0.18),
+                  color: const Color(0xFF10B981).withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4)),
+                  border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4)),
                 ),
                 child: Text(
-                  '🎁 $trialDays Days Free Trial',
-                  style: const TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.bold, fontSize: 10.5),
+                  '$trialDays-Day Free Trial',
+                  style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 10.5),
                 ),
               ),
           ],
@@ -5989,22 +5891,28 @@ class _HomeScreenState extends State<HomeScreen> {
 
         const SizedBox(height: 12),
 
-        // PLAN 1: WEEKLY WITH 3-DAY FREE TRIAL (Hero Trial Plan)
+        // ALWAYS SHOW ALL 3 PACKAGES WITH CLEAR PRICES + ACTIVE PLAN HIGHLIGHT
+        // PLAN 1: WEEKLY
         _buildSubscriptionTierCard(
           tierIndex: 0,
           title: weeklyName,
-          badge: trialDays > 0 ? '$trialDays DAYS FREE TRIAL' : 'MOST POPULAR',
+          badge: activeTierIdx == 0
+              ? 'ACTIVE PLAN'
+              : (trialDays > 0 ? '$trialDays DAYS FREE TRIAL' : 'FLEXIBLE'),
           badgeColor: const Color(0xFF10B981),
           price: '$weeklyPrice / week',
           subtitle: trialDays > 0
               ? 'Try $trialDays days 100% free, then $weeklyPrice/week. Cancel anytime.'
               : 'Flexible weekly speaking practice. Cancel anytime.',
-          buttonText: trialDays > 0 ? 'Start $trialDays-Day Free Trial' : 'Get Weekly Access',
+          buttonText: activeTierIdx == 0
+              ? 'Currently Active Plan'
+              : (isVip ? 'Switch to Weekly Plan' : (trialDays > 0 ? 'Start $trialDays-Day Free Trial' : 'Get Weekly Access')),
           isHero: true,
+          isActivePlan: activeTierIdx == 0,
           trialDays: trialDays,
           features: [
             if (trialDays > 0) '$trialDays days free trial (No charge today)',
-            'Unlimited AI voice calls with 6 coaches',
+            'Unlimited AI voice calls with 8 coaches',
             'Real-time pronunciation & grammar fixes',
             'Cancel anytime in Google Play in 1 tap',
           ],
@@ -6016,34 +5924,40 @@ class _HomeScreenState extends State<HomeScreen> {
         _buildSubscriptionTierCard(
           tierIndex: 1,
           title: monthlyName,
-          badge: 'CONSISTENT LEARNER',
-          badgeColor: const Color(0xFF6366F1),
+          badge: activeTierIdx == 1 ? 'ACTIVE PLAN' : 'POPULAR',
+          badgeColor: activeTierIdx == 1 ? const Color(0xFF10B981) : const Color(0xFF6366F1),
           price: '$monthlyPrice / month',
           subtitle: 'Best for daily learners wanting uninterrupted progress.',
-          buttonText: 'Get Monthly Pro',
+          buttonText: activeTierIdx == 1
+              ? 'Currently Active Plan'
+              : (isVip ? 'Switch to Monthly Pro' : 'Get Monthly Pro'),
           isHero: false,
+          isActivePlan: activeTierIdx == 1,
           trialDays: 0,
           features: [
             'Unlimited speaking practice every day',
-            'All 6 HD 60 FPS AI Video Coaches',
-            'Custom Scenario & Roleplay Creator',
-            'Billed monthly • Cancel anytime',
+            'All 8 HD 60 FPS AI Video Coaches',
+            'All 20 Languages & Custom Roleplays',
+            'Billed monthly \u2022 Cancel anytime',
           ],
         ),
 
         const SizedBox(height: 14),
 
-        // PLAN 3: YEARLY VIP (BEST VALUE)
+        // PLAN 3: YEARLY VIP
         _buildSubscriptionTierCard(
           tierIndex: 2,
           title: yearlyName,
-          badge: '★ BEST VALUE • $yearlySavings',
-          badgeColor: const Color(0xFFF59E0B),
+          badge: activeTierIdx == 2 ? 'ACTIVE PLAN' : 'BEST VALUE \u2022 $yearlySavings',
+          badgeColor: activeTierIdx == 2 ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
           price: '$yearlyPrice / year',
           subtitle: 'Complete 12 months of fluency practice at the lowest rate.',
-          buttonText: 'Get Yearly VIP Pass',
+          buttonText: activeTierIdx == 2
+              ? 'Currently Active Plan'
+              : (isVip ? 'Upgrade to Yearly VIP Pass' : 'Get Yearly VIP Pass'),
           isHero: false,
           isBestValue: true,
+          isActivePlan: activeTierIdx == 2,
           trialDays: 0,
           features: [
             'Full 12 Months of VIP Access',
@@ -6061,10 +5975,13 @@ class _HomeScreenState extends State<HomeScreen> {
           child: OutlinedButton.icon(
             onPressed: () => PaywallScreen.show(context),
             icon: const Icon(Icons.compare_arrows_rounded, size: 16),
-            label: const Text('Compare Plans & Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            label: Text(
+              isVip ? 'View Active Plan & Compare Options' : 'Compare Plans & Details',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
             style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF818CF8),
-              side: const BorderSide(color: Color(0xFF6366F1), width: 1.2),
+              foregroundColor: _isDarkMode ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
+              side: BorderSide(color: const Color(0xFF6366F1).withValues(alpha: 0.7), width: 1.2),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             ),
@@ -6088,20 +6005,25 @@ class _HomeScreenState extends State<HomeScreen> {
     required String buttonText,
     required bool isHero,
     bool isBestValue = false,
+    bool isActivePlan = false,
     required int trialDays,
     required List<String> features,
   }) {
     final cardBgColors = _isDarkMode
-        ? (isBestValue
-            ? [const Color(0xFF2E1C0C), const Color(0xFF1E293B)]
-            : (isHero
-                ? [const Color(0xFF0F2B26), const Color(0xFF1E293B)]
-                : [const Color(0xFF1E1B4B).withOpacity(0.6), const Color(0xFF1E293B)]))
-        : (isBestValue
-            ? [const Color(0xFFFFFBEB), Colors.white]
-            : (isHero
-                ? [const Color(0xFFECFDF5), Colors.white]
-                : [const Color(0xFFEEF2FF), Colors.white]));
+        ? (isActivePlan
+            ? [const Color(0xFF064E3B), const Color(0xFF0F172A)]
+            : (isBestValue
+                ? [const Color(0xFF2E1C0C), const Color(0xFF1E293B)]
+                : (isHero
+                    ? [const Color(0xFF0F2B26), const Color(0xFF1E293B)]
+                    : [const Color(0xFF1E1B4B).withValues(alpha: 0.6), const Color(0xFF1E293B)])))
+        : (isActivePlan
+            ? [const Color(0xFFECFDF5), Colors.white]
+            : (isBestValue
+                ? [const Color(0xFFFFFBEB), Colors.white]
+                : (isHero
+                    ? [const Color(0xFFECFDF5), Colors.white]
+                    : [const Color(0xFFEEF2FF), Colors.white])));
 
     return Container(
       decoration: BoxDecoration(
@@ -6112,18 +6034,22 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: isBestValue
-              ? const Color(0xFFF59E0B).withOpacity(0.7)
-              : (isHero ? const Color(0xFF10B981).withOpacity(0.6) : const Color(0xFF6366F1).withOpacity(0.4)),
-          width: (isHero || isBestValue) ? 1.5 : 1,
+          color: isActivePlan
+              ? const Color(0xFF10B981)
+              : (isBestValue
+                  ? const Color(0xFFF59E0B).withValues(alpha: 0.7)
+                  : (isHero ? const Color(0xFF10B981).withValues(alpha: 0.6) : const Color(0xFF6366F1).withValues(alpha: 0.4))),
+          width: (isActivePlan || isHero || isBestValue) ? 1.8 : 1.1,
         ),
         boxShadow: [
           BoxShadow(
-            color: (isBestValue
-                    ? const Color(0xFFF59E0B)
-                    : (isHero ? const Color(0xFF10B981) : const Color(0xFF6366F1)))
-                .withOpacity(0.12),
-            blurRadius: 14,
+            color: (isActivePlan
+                    ? const Color(0xFF10B981)
+                    : (isBestValue
+                        ? const Color(0xFFF59E0B)
+                        : (isHero ? const Color(0xFF10B981) : const Color(0xFF6366F1))))
+                .withValues(alpha: isActivePlan ? 0.22 : 0.12),
+            blurRadius: isActivePlan ? 18 : 14,
             offset: const Offset(0, 4),
           ),
         ],
@@ -6138,48 +6064,59 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withOpacity(0.18),
-                        borderRadius: BorderRadius.circular(7),
-                        border: Border.all(color: badgeColor.withOpacity(0.4)),
-                      ),
-                      child: Text(
-                        badge,
-                        style: TextStyle(
-                          color: badgeColor,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.4,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: isActivePlan
+                              ? const Color(0xFF10B981)
+                              : badgeColor.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(
+                            color: isActivePlan
+                                ? const Color(0xFF10B981)
+                                : badgeColor.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Text(
+                          isActivePlan ? '\u2713 $badge' : badge,
+                          style: TextStyle(
+                            color: isActivePlan ? Colors.white : badgeColor,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.4,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: _textPrimary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                      const SizedBox(height: 6),
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: _textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: _isDarkMode ? Colors.white.withOpacity(0.08) : Colors.black.withOpacity(0.05),
+                    color: _isDarkMode ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: _isDarkMode ? Colors.white.withOpacity(0.1) : Colors.black.withOpacity(0.08)),
+                    border: Border.all(color: _isDarkMode ? Colors.white.withValues(alpha: 0.1) : Colors.black.withValues(alpha: 0.08)),
                   ),
                   child: Text(
                     price,
                     style: TextStyle(
-                      color: isBestValue ? (_isDarkMode ? const Color(0xFFFBBF24) : const Color(0xFFD97706)) : _textPrimary,
+                      color: isActivePlan
+                          ? const Color(0xFF10B981)
+                          : (isBestValue ? (_isDarkMode ? const Color(0xFFFBBF24) : const Color(0xFFD97706)) : _textPrimary),
                       fontWeight: FontWeight.w900,
                       fontSize: 15,
                     ),
@@ -6200,7 +6137,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Icon(
                     Icons.check_circle_rounded,
-                    color: isBestValue ? const Color(0xFFFBBF24) : const Color(0xFF34D399),
+                    color: (isActivePlan || !isBestValue) ? const Color(0xFF10B981) : const Color(0xFFFBBF24),
                     size: 14,
                   ),
                   const SizedBox(width: 8),
@@ -6214,12 +6151,14 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             )),
             const SizedBox(height: 14),
-            // Checkout Button
+            // Checkout Button / Active Plan Status
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () => _purchaseSubscriptionTier(tierIndex, trialDays, title),
+                onPressed: isActivePlan ? null : () => _purchaseSubscriptionTier(tierIndex, trialDays, title),
                 style: ElevatedButton.styleFrom(
+                  disabledBackgroundColor: const Color(0xFF10B981).withValues(alpha: 0.2),
+                  disabledForegroundColor: _isDarkMode ? const Color(0xFF34D399) : const Color(0xFF047857),
                   backgroundColor: isBestValue
                       ? const Color(0xFFF59E0B)
                       : (isHero ? const Color(0xFF10B981) : const Color(0xFF6366F1)),
@@ -6232,9 +6171,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      isBestValue ? Icons.workspace_premium : (trialDays > 0 ? Icons.card_giftcard : Icons.rocket_launch),
+                      isActivePlan
+                          ? Icons.verified_rounded
+                          : (isBestValue ? Icons.workspace_premium : (trialDays > 0 ? Icons.card_giftcard : Icons.rocket_launch)),
                       size: 16,
-                      color: Colors.white,
+                      color: isActivePlan
+                          ? (_isDarkMode ? const Color(0xFF34D399) : const Color(0xFF047857))
+                          : Colors.white,
                     ),
                     const SizedBox(width: 6),
                     Text(
