@@ -19,6 +19,7 @@ const MAX_REQUESTS_PER_WINDOW = 25;
 const MAX_SPOKEN_CHARS = 800;
 const MAX_SCENARIO_CHARS = 1500;
 const MAX_HISTORY_TURN_CHARS = 400;
+const MAX_BODY_BYTES = 16_384;
 const ipRequestLog = new Map<string, number[]>();
 
 function getClientIp(req: NextRequest): string {
@@ -75,13 +76,23 @@ async function verifyFirebaseIdToken(idToken: string): Promise<string | null> {
 
 function isAllowedOrigin(origin: string | null): boolean {
   if (!origin) return true;
-  return (
-    origin.startsWith("http://localhost:") ||
-    origin.startsWith("http://127.0.0.1:") ||
-    origin.endsWith(".vercel.app") ||
-    origin.includes("speakflow") ||
-    origin.includes("innoxtools.com")
-  );
+  try {
+    const { protocol, hostname } = new URL(origin);
+    if (protocol !== "http:" && protocol !== "https:") return false;
+    if (hostname === "localhost" || hostname === "127.0.0.1") return true;
+    const configured = (process.env.ALLOWED_ORIGINS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (configured.includes(origin)) return true;
+    return (
+      hostname === "speakflow.innoxtools.com" ||
+      hostname === "speakflow-hybrid-ai.vercel.app" ||
+      (hostname.startsWith("speakflow-") && hostname.endsWith(".vercel.app"))
+    );
+  } catch {
+    return false;
+  }
 }
 
 function extractJsonObject(rawText: string): any {
@@ -151,7 +162,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bodyJson = await req.json();
+    // Explicit Request Payload Size Limit Guard (max 16 KB)
+    const contentLengthHeader = Number(req.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLengthHeader) && contentLengthHeader > MAX_BODY_BYTES) {
+      return NextResponse.json(
+        { error: `Payload too large (max ${MAX_BODY_BYTES} bytes).` },
+        { status: 413 }
+      );
+    }
+
+    const rawBodyText = await req.text();
+    if (Buffer.byteLength(rawBodyText, "utf8") > MAX_BODY_BYTES) {
+      return NextResponse.json(
+        { error: `Payload too large (max ${MAX_BODY_BYTES} bytes).` },
+        { status: 413 }
+      );
+    }
+
+    const bodyJson = JSON.parse(rawBodyText);
     const rawSpokenText = bodyJson?.spokenText;
     const rawLanguage = bodyJson?.language ?? "English";
     const rawScenario = bodyJson?.scenario ?? "";

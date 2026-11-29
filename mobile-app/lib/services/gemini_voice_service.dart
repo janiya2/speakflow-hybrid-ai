@@ -191,13 +191,33 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
     return 'gemini-2.5-flash-lite';
   }
 
+  Map<String, dynamic> _extractJsonObject(String rawText) {
+    final cleaned = rawText
+        .replaceAll(RegExp(r'^```(?:json)?\s*', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s*```$'), '')
+        .trim();
+    try {
+      return jsonDecode(cleaned) as Map<String, dynamic>;
+    } catch (_) {
+      final start = cleaned.indexOf('{');
+      final end = cleaned.lastIndexOf('}');
+      if (start != -1 && end > start) {
+        return jsonDecode(cleaned.substring(start, end + 1)) as Map<String, dynamic>;
+      }
+      rethrow;
+    }
+  }
+
   /// Invokes Native Android Firebase AI Logic Hybrid SDK (`com.google.firebase:firebase-ai`)
-  /// using `OnDeviceConfig(InferenceMode.PREFER_ON_DEVICE)` and returns real `inferenceSource`.
+  /// using `OnDeviceConfig(InferenceMode.PREFER_ON_DEVICE, OnDeviceModelOption.PREVIEW)` for Gemini Nano 4
+  /// and returns real `inferenceSource`.
   Future<Map<String, String>?> _invokeAndroidNativeHybrid({
     required String prompt,
     String modelName = 'gemini-2.5-flash',
     String mode = 'PREFER_ON_DEVICE',
-    Duration timeout = const Duration(milliseconds: 3500),
+    String modelOption = 'PREVIEW',
+    bool expectJson = true,
+    Duration timeout = const Duration(milliseconds: 10000),
   }) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return null;
@@ -208,6 +228,8 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
             'prompt': prompt,
             'modelName': modelName,
             'mode': mode,
+            'modelOption': modelOption,
+            'expectJson': expectJson,
           })
           .timeout(timeout);
       if (res == null) return null;
@@ -217,6 +239,7 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
         'text': text,
         'inferenceSource': res['inferenceSource']?.toString() ?? 'IN_CLOUD',
         'modelName': res['modelName']?.toString() ?? modelName,
+        'modelOption': res['modelOption']?.toString() ?? modelOption,
       };
     } catch (e) {
       debugPrint('Android Native Firebase AI Hybrid bridge fallback: $e');
@@ -308,12 +331,14 @@ TASK:
 - CRITICAL RULE: Speak 100% purely in $targetLanguage native script. DO NOT include any English translations, pronunciations, or brackets. Reply ONLY with the exact words to speak.
 ''';
 
-    // 1A. NATIVE ANDROID HYBRID BRIDGE (`PREFER_ON_DEVICE` via com.google.firebase:firebase-ai)
+    // 1A. NATIVE ANDROID HYBRID BRIDGE (`PREFER_ON_DEVICE` + `OnDeviceModelOption.PREVIEW` for Gemini Nano 4)
     final nativeOpening = await _invokeAndroidNativeHybrid(
       prompt: prompt,
       modelName: 'gemini-2.5-flash',
       mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
-      timeout: const Duration(milliseconds: 2000),
+      modelOption: 'PREVIEW',
+      expectJson: false,
+      timeout: const Duration(milliseconds: 4500),
     );
     if (nativeOpening != null && nativeOpening['text']!.isNotEmpty) {
       debugPrint(
@@ -469,14 +494,13 @@ Reply ONLY with valid JSON:
           prompt: prompt,
           modelName: 'gemini-2.5-flash',
           mode: 'ONLY_ON_DEVICE',
-          timeout: const Duration(milliseconds: 2500),
+          modelOption: 'PREVIEW',
+          expectJson: true,
+          timeout: const Duration(milliseconds: 8000),
         );
         if (nativeNano != null) {
           try {
-            final cleanJson = nativeNano['text']!
-                .replaceAll(RegExp(r'^```json\s*|\s*```$', multiLine: true), '')
-                .trim();
-            final parsed = jsonDecode(cleanJson);
+            final parsed = _extractJsonObject(nativeNano['text']!);
             return GrammarCorrection(
               hasCorrection: parsed['hasCorrection'] ?? false,
               original: parsed['original'] ?? '',
@@ -485,7 +509,7 @@ Reply ONLY with valid JSON:
               spokenReply: parsed['spokenReply'] ?? '',
               targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
               nextQuestion: parsed['nextQuestion'] ?? '',
-              modelUsed: 'Firebase AI Hybrid (On-Device Gemini Nano)',
+              modelUsed: 'Firebase AI Hybrid (On-Device Gemini Nano 4 Preview)',
               engineUsed: 'ON_DEVICE_NANO',
               latencyMs: stopwatch.elapsedMilliseconds,
               isOfflineFallback: false,
@@ -508,23 +532,22 @@ Reply ONLY with valid JSON:
       );
     }
 
-    // RULE 2A: NATIVE ANDROID FIREBASE AI LOGIC HYBRID SDK (InferenceMode.PREFER_ON_DEVICE / ONLY_IN_CLOUD)
+    // RULE 2A: NATIVE ANDROID FIREBASE AI LOGIC HYBRID SDK (InferenceMode.PREFER_ON_DEVICE + Nano 4 PREVIEW)
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       final nativeRes = await _invokeAndroidNativeHybrid(
         prompt: prompt,
         modelName: 'gemini-2.5-flash',
         mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
-        timeout: const Duration(milliseconds: 3500),
+        modelOption: 'PREVIEW',
+        expectJson: true,
+        timeout: const Duration(milliseconds: 10000),
       );
       if (nativeRes != null) {
         try {
-          final cleanJson = nativeRes['text']!
-              .replaceAll(RegExp(r'^```json\s*|\s*```$', multiLine: true), '')
-              .trim();
-          final parsed = jsonDecode(cleanJson);
+          final parsed = _extractJsonObject(nativeRes['text']!);
           final bool isLocal = nativeRes['inferenceSource'] == 'ON_DEVICE';
           debugPrint(
-            'Android Firebase AI Hybrid completed (${nativeRes['inferenceSource']}) in ${stopwatch.elapsedMilliseconds}ms',
+            'Android Firebase AI Hybrid completed (${nativeRes['inferenceSource']} | ${nativeRes['modelOption']}) in ${stopwatch.elapsedMilliseconds}ms',
           );
           return GrammarCorrection(
             hasCorrection: parsed['hasCorrection'] ?? false,
@@ -535,7 +558,7 @@ Reply ONLY with valid JSON:
             targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
             nextQuestion: parsed['nextQuestion'] ?? '',
             modelUsed: isLocal
-                ? 'Firebase AI Hybrid (On-Device Gemini Nano)'
+                ? 'Firebase AI Hybrid (On-Device Gemini Nano 4 Preview)'
                 : 'Firebase AI Hybrid (Cloud Gemini 2.5 Flash)',
             engineUsed: isLocal ? 'ON_DEVICE_NANO' : 'CLOUD_GEMINI_2.5_FLASH',
             latencyMs: stopwatch.elapsedMilliseconds,
@@ -648,8 +671,8 @@ Reply ONLY with valid JSON:
                 spokenReply: parsed['spokenReply'] ?? 'Great! Tell me more.',
                 targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
                 nextQuestion: parsed['nextQuestion'] ?? 'What would you like to talk about next?',
-                modelUsed: modelName,
-                engineUsed: 'CLOUD_GEMINI_2.5_FLASH',
+                modelUsed: 'Direct Gemini Fallback ($modelName)',
+                engineUsed: 'DIRECT_GEMINI_FALLBACK',
                 latencyMs: stopwatch.elapsedMilliseconds,
                 isOfflineFallback: false,
               );

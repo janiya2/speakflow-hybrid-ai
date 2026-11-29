@@ -71,8 +71,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-    implementation(platform("com.google.firebase:firebase-bom:34.10.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-ai")
-    implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta01")
+    implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta08")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

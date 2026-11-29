@@ -3188,7 +3188,9 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                                         ? "⚡ ON-DEVICE: GEMINI NANO [${_activeCorrection!.latencyMs}ms • ${kIsWeb ? 'Prompt API' : 'Firebase AI Hybrid'}]"
                                         : (_activeCorrection?.engineUsed == 'OFFLINE_RESILIENCE_CORE'
                                             ? "🛡️ OFFLINE: RESILIENCE NLP CORE [${_activeCorrection!.latencyMs}ms • Local]"
-                                            : "☁️ CLOUD: GEMINI 2.5 FLASH [${_activeCorrection != null && _activeCorrection!.latencyMs > 0 ? '${_activeCorrection!.latencyMs}ms • ' : ''}Firebase AI Logic]")),
+                                            : (_activeCorrection?.engineUsed == 'DIRECT_GEMINI_FALLBACK'
+                                                ? "☁️ FALLBACK: GEMINI FLASH [${_activeCorrection!.latencyMs}ms • Direct REST]"
+                                                : "☁️ CLOUD: GEMINI 2.5 FLASH [${_activeCorrection != null && _activeCorrection!.latencyMs > 0 ? '${_activeCorrection!.latencyMs}ms • ' : ''}Firebase AI Logic]"))),
                                 style: TextStyle(
                                   color: (_geminiService.simulateOffline || _activeCorrection?.engineUsed == 'OFFLINE_RESILIENCE_CORE')
                                       ? (_isDarkMode ? const Color(0xFFFCD34D) : const Color(0xFFB45309))

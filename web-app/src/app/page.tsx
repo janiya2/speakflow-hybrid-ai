@@ -6,6 +6,7 @@ import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   signInWithPopup,
+  signInAnonymously,
   onAuthStateChanged,
   signOut,
   updateProfile,
@@ -1277,6 +1278,9 @@ export default function StudentWebApp() {
   const [hybridModeSetting, setHybridModeSetting] = useState<HybridModeSetting>("auto");
   const [simulateOffline, setSimulateOffline] = useState<boolean>(false);
   const [engineModelLabel, setEngineModelLabel] = useState<string>("Firebase AI Logic (Cloud Gemini 2.5 Flash)");
+  const [isDirectServerFallback, setIsDirectServerFallback] = useState<boolean>(false);
+  const [nanoWarmupState, setNanoWarmupState] = useState<"idle" | "warming" | "ready" | "fallback">("idle");
+  const [nanoDownloadPct, setNanoDownloadPct] = useState<number>(0);
 
   // AI Voice Coach Persona Selection
   const [selectedCoach, setSelectedCoach] = useState<CoachModel>(COACHES[0]);
@@ -4240,7 +4244,19 @@ export default function StudentWebApp() {
     // Always request/verify microphone permission immediately on call start user gesture
     startMicVolumeMonitor();
     // Initialize/warm Chrome on-device Gemini Nano model via Firebase AI Logic on user gesture
-    initializeOnDeviceHybridModel().catch(() => {});
+    setNanoWarmupState("warming");
+    setNanoDownloadPct(0);
+    initializeOnDeviceHybridModel((progress) => {
+      const pct = Math.min(100, Math.max(0, Math.round((progress <= 1 ? progress * 100 : progress))));
+      setNanoDownloadPct(pct);
+    })
+      .then((ready) => {
+        setNanoWarmupState(ready ? "ready" : "fallback");
+        if (ready) setNanoDownloadPct(100);
+      })
+      .catch(() => {
+        setNanoWarmupState("fallback");
+      });
 
     if (selectedDurationMinutes !== null) {
       setRemainingSeconds(selectedDurationMinutes * 60);
@@ -4383,6 +4399,7 @@ export default function StudentWebApp() {
 
     setHybridEngine(hybridResult.engineUsed);
     setHybridLatency(hybridResult.latencyMs);
+    setIsDirectServerFallback(hybridResult.telemetryRoute === "DIRECT_GEMINI_SERVER_FALLBACK");
     setEngineModelLabel(
       hybridResult.modelIdentifier
         ? hybridResult.modelIdentifier.replace(/gemini/gi, "SpeakFlow Neural")
@@ -4810,20 +4827,32 @@ export default function StudentWebApp() {
   // =========================================================================
   // =========================================================================
   // 1-CLICK JUDGE & DEMO INSTANT ACCESS (Google Firebase #BuildHybridAI)
-  // Ensures hackathon judges & first-time visitors log in seamlessly in 1 click
+  // Attempts Firebase Anonymous Auth for a genuine Firebase UID, falling back to local guest preview
   // =========================================================================
-  const handleLaunchAppWithAutoAuth = (topicId?: string) => {
+  const handleLaunchAppWithAutoAuth = async (topicId?: string) => {
     if (!user) {
-      const demoJudgeUser = {
-        uid: "jury_judge_buildhybridai_2026",
-        displayName: "Guest Judge",
-        email: "judge@buildhybridai.google.com",
-        photoURL: "/images/landing/student_1.webp"
-      };
+      let signedInUser: any = null;
       try {
-        localStorage.setItem("speakflow_demo_user", JSON.stringify(demoJudgeUser));
-      } catch (_) {}
-      setUser(demoJudgeUser as any);
+        const cred = await signInAnonymously(auth);
+        signedInUser = cred.user;
+      } catch (anonErr) {
+        console.info("[Judge Access] Firebase Anonymous Auth unavailable; using local guest preview:", anonErr);
+      }
+
+      if (signedInUser) {
+        setUser(signedInUser);
+      } else {
+        const demoJudgeUser = {
+          uid: "jury_judge_buildhybridai_2026",
+          displayName: "Guest Judge",
+          email: "judge@buildhybridai.google.com",
+          photoURL: "/images/landing/student_1.webp"
+        };
+        try {
+          localStorage.setItem("speakflow_demo_user", JSON.stringify(demoJudgeUser));
+        } catch (_) {}
+        setUser(demoJudgeUser as any);
+      }
 
       // Auto-trigger product tour on first entry
       if (typeof window !== "undefined") {
@@ -6394,7 +6423,35 @@ export default function StudentWebApp() {
                       }`}
                     >
                       <Activity className={`w-3.5 h-3.5 animate-pulse ${isLight ? "text-sky-600" : "text-cyan-400"}`} />
-                      <span>☁️ CLOUD: GEMINI FLASH [Firebase AI Logic • {hybridLatency || 140}ms]</span>
+                      <span>
+                        {isDirectServerFallback
+                          ? `☁️ SERVER FALLBACK: GEMINI FLASH [${hybridLatency || 140}ms • /api/chat]`
+                          : `☁️ CLOUD: GEMINI FLASH [Firebase AI Logic • ${hybridLatency || 140}ms]`}
+                      </span>
+                    </div>
+                  )}
+
+                  {nanoWarmupState === "warming" && (
+                    <div
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-mono font-bold ${
+                        isLight
+                          ? "bg-indigo-50 border-indigo-200 text-indigo-700"
+                          : "bg-indigo-500/20 border-indigo-400/50 text-indigo-200"
+                      }`}
+                      title="Warming Chrome built-in Gemini Nano model via Firebase AI Logic initializeDeviceModel()"
+                    >
+                      <span>{nanoDownloadPct > 0 ? `⏳ Warming Nano ${nanoDownloadPct}%` : "⏳ Warming Nano..."}</span>
+                    </div>
+                  )}
+                  {nanoWarmupState === "ready" && hybridEngine !== "ON_DEVICE_NANO" && (
+                    <div
+                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-[11px] font-mono font-bold ${
+                        isLight
+                          ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                          : "bg-emerald-500/15 border-emerald-400/40 text-emerald-300"
+                      }`}
+                    >
+                      <span>⚡ Nano Ready</span>
                     </div>
                   )}
 

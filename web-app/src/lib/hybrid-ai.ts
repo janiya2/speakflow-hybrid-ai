@@ -30,6 +30,28 @@ export interface GrammarCorrectionResult {
   latencyMs: number;
   isOfflineFallback: boolean;
   modelIdentifier: string;
+  telemetryRoute?:
+    | "FIREBASE_HYBRID_SDK"
+    | "CHROME_PROMPT_API"
+    | "DIRECT_GEMINI_SERVER_FALLBACK"
+    | "LOCAL_RESILIENCE_CORE";
+}
+
+function extractJsonObject(rawText: string): any {
+  const cleaned = rawText
+    .replace(/^\s*```(?:json)?/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error("Invalid JSON returned by model");
+  }
 }
 
 export interface ConversationTurnInput {
@@ -483,7 +505,7 @@ async function executeOnDeviceInference(
       const result = await session.prompt(prompt);
       const latency = Math.round(performance.now() - startTime);
       console.info(`[Chrome Prompt API] On-device Gemini Nano executed in ${latency}ms`);
-      const parsed = JSON.parse(result);
+      const parsed = extractJsonObject(result);
       return {
         hasCorrection: Boolean(parsed.hasCorrection),
         original: parsed.original || "",
@@ -496,6 +518,7 @@ async function executeOnDeviceInference(
         latencyMs: latency,
         isOfflineFallback: isFallback,
         modelIdentifier: "Gemini Nano (Chrome Built-in Prompt API)",
+        telemetryRoute: "CHROME_PROMPT_API",
       };
     } catch (e) {
       console.info("Native window.ai prompt skipped, executing On-Device Local Engine:", e);
@@ -570,6 +593,7 @@ async function executeOnDeviceInference(
     latencyMs: latency,
     isOfflineFallback: isFallback,
     modelIdentifier: "Local Offline Resilience NLP Core",
+    telemetryRoute: "LOCAL_RESILIENCE_CORE",
   };
 }
 
@@ -678,6 +702,14 @@ export async function executeHybridInference(
     try {
       const ai = firebaseAIInstance || (typeof window !== "undefined" ? getAI(app, { backend: new GoogleAIBackend() }) : null);
       if (ai) {
+      // If initial device-model warm-up is in progress on first turn, wait briefly so Nano isn't skipped on cold start
+      if (deviceModelInitPromise && !isDeviceModelInitialized) {
+        await Promise.race([
+          deviceModelInitPromise,
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 4000)),
+        ]);
+      }
+
       const mode = modeSetting === "cloud_only"
         ? InferenceMode.ONLY_IN_CLOUD
         : modeSetting === "nano_only"
@@ -691,7 +723,14 @@ export async function executeHybridInference(
 
       const model = getGenerativeModel(ai, {
         mode,
-        inCloudParams: { model: cloudModelName },
+        inCloudParams: {
+          model: cloudModelName,
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.7,
+            maxOutputTokens: 350,
+          },
+        },
         onDeviceParams: {},
       });
 
@@ -729,8 +768,7 @@ Respond strictly with a JSON object matching this schema:
       const isLocalDevice =
         inferenceSource === InferenceSource.ON_DEVICE || inferenceSource === "on_device";
 
-      const cleanJson = rawText.replace(/^```json\s*|\s*```$/g, "").trim();
-      const parsed = JSON.parse(cleanJson);
+      const parsed = extractJsonObject(rawText);
       const latency = Math.round(performance.now() - startTime);
       console.info(
         `[Firebase AI Logic Hybrid SDK] mode=${mode} | inferenceSource=${inferenceSource ?? (isLocalDevice ? "on_device" : "in_cloud")} | model=${isLocalDevice ? "gemini-nano" : cloudModelName} | latency=${latency}ms`
@@ -750,6 +788,7 @@ Respond strictly with a JSON object matching this schema:
         modelIdentifier: isLocalDevice
           ? "Firebase AI Logic (On-Device Gemini Nano)"
           : `Firebase AI Logic (Cloud ${cloudModelName})`,
+        telemetryRoute: "FIREBASE_HYBRID_SDK",
       };
     }
     } catch (sdkErr: any) {
@@ -815,7 +854,8 @@ Respond strictly with a JSON object matching this schema:
             engineUsed: "CLOUD_GEMINI_FLASH",
             latencyMs: latency,
             isOfflineFallback: false,
-            modelIdentifier: `Firebase / Cloud Gemini (${data.modelIdentifier || data.modelUsed || "gemini-2.5-flash"})`,
+            modelIdentifier: `Direct Gemini Server Fallback (${data.modelIdentifier || data.modelUsed || "gemini-2.5-flash"})`,
+            telemetryRoute: "DIRECT_GEMINI_SERVER_FALLBACK",
           };
         }
       } else {

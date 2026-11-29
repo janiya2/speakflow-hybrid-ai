@@ -25,25 +25,50 @@ function isRateLimited(ip: string): boolean {
   return false;
 }
 
+function resolveAllowedCorsOrigin(origin: string | null): string {
+  if (!origin) return "http://localhost:3001";
+  try {
+    const { protocol, hostname } = new URL(origin);
+    if (protocol !== "http:" && protocol !== "https:") return "http://localhost:3001";
+    const configured = (process.env.ALLOWED_ORIGINS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      configured.includes(origin) ||
+      hostname === "speakflow.innoxtools.com" ||
+      hostname === "speakflow-hybrid-ai.vercel.app" ||
+      (hostname.startsWith("speakflow-") && hostname.endsWith(".vercel.app"))
+    ) {
+      return origin;
+    }
+  } catch {}
+  return "http://localhost:3001";
+}
+
 // Helper for CORS preflight
-export async function OPTIONS() {
+export async function OPTIONS(request: NextRequest) {
+  const allowOrigin = resolveAllowedCorsOrigin(request.headers.get("origin"));
   return new NextResponse(null, {
-    status: 200,
+    status: 204,
     headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Origin": allowOrigin,
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, Authorization",
     },
   });
 }
 
 export async function GET(request: NextRequest) {
+  const allowOrigin = resolveAllowedCorsOrigin(request.headers.get("origin"));
   try {
     const ip = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "127.0.0.1";
     if (isRateLimited(ip)) {
       return NextResponse.json(
         { error: "Too Many Requests: Rate limit of 60 calls/min exceeded" },
-        { status: 429, headers: { "Access-Control-Allow-Origin": "*" } }
+        { status: 429, headers: { "Access-Control-Allow-Origin": allowOrigin } }
       );
     }
 
@@ -57,7 +82,7 @@ export async function GET(request: NextRequest) {
     if (!text) {
       return NextResponse.json(
         { error: "Query parameter 'text' is required" },
-        { status: 400, headers: { "Access-Control-Allow-Origin": "*" } }
+        { status: 400, headers: { "Access-Control-Allow-Origin": allowOrigin } }
       );
     }
 
@@ -65,7 +90,7 @@ export async function GET(request: NextRequest) {
     if (text.length > 500) {
       return NextResponse.json(
         { error: "Input text exceeds maximum permitted length of 500 characters" },
-        { status: 400, headers: { "Access-Control-Allow-Origin": "*" } }
+        { status: 400, headers: { "Access-Control-Allow-Origin": allowOrigin } }
       );
     }
 
@@ -119,7 +144,7 @@ export async function GET(request: NextRequest) {
     if (!audioBuffer || audioBuffer.length === 0) {
       return NextResponse.json(
         { error: "TTS synthesis failed across all available engines" },
-        { status: 500, headers: { "Access-Control-Allow-Origin": "*" } }
+        { status: 500, headers: { "Access-Control-Allow-Origin": allowOrigin } }
       );
     }
 
@@ -140,7 +165,7 @@ export async function GET(request: NextRequest) {
           "Accept-Ranges": "bytes",
           "Content-Length": chunkSize.toString(),
           "Content-Type": "audio/mpeg",
-          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Origin": allowOrigin,
           "Access-Control-Allow-Methods": "GET, OPTIONS",
         },
       });
@@ -153,7 +178,7 @@ export async function GET(request: NextRequest) {
         "Content-Length": total.toString(),
         "Accept-Ranges": "bytes",
         "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
-        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Origin": allowOrigin,
         "Access-Control-Allow-Methods": "GET, OPTIONS",
       },
     });
@@ -161,7 +186,7 @@ export async function GET(request: NextRequest) {
     console.error("API /api/tts error:", error);
     return NextResponse.json(
       { error: error?.message || "Internal server error" },
-      { status: 500, headers: { "Access-Control-Allow-Origin": "*" } }
+      { status: 500, headers: { "Access-Control-Allow-Origin": allowOrigin } }
     );
   }
 }

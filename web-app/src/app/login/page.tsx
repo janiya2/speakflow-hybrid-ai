@@ -8,6 +8,7 @@ import { auth } from "@/lib/firebase";
 import {
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInAnonymously,
   GoogleAuthProvider,
   onAuthStateChanged,
 } from "firebase/auth";
@@ -105,11 +106,11 @@ export default function LoginPage() {
     }
   };
 
-  // 1-Click Hackathon Judge Demo Login Bypass
-  const handleJudgeInstantLogin = () => {
+  // 1-Click Hackathon Judge Demo Access (Firebase Anonymous Auth + Demo VIP Profile)
+  const handleJudgeInstantLogin = async () => {
     setIsJudgeLoading(true);
     try {
-      // Seed official demo jury user in local storage for seamless exploration
+      // Seed demo profile preferences for instant UI preview
       localStorage.setItem("speakflow_is_premium", "true");
       localStorage.setItem(
         "speakflow_user_profile",
@@ -121,10 +122,17 @@ export default function LoginPage() {
           dailyGoalMins: 20
         })
       );
+      if (!auth.currentUser) {
+        try {
+          await signInAnonymously(auth);
+        } catch (anonErr) {
+          console.info("[Judge Access] Firebase Anonymous Auth unavailable; using local guest preview:", anonErr);
+        }
+      }
     } catch {}
     setTimeout(() => {
       router.push("/?view=app");
-    }, 350);
+    }, 250);
   };
 
   return (

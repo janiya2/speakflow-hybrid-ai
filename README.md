@@ -24,8 +24,8 @@ flowchart TD
     Shield -->|Genuine User Utterance| Router{⚡ Firebase AI Logic Hybrid SDK}
 
     subgraph HYBRID_INFERENCE_ENGINE ["🧠 Official Firebase AI Logic Hybrid Engine"]
-        Router -->|"PREFER_ON_DEVICE (InferenceSource.ON_DEVICE)"| Nano["⚡ ON-DEVICE GEMINI NANO\n• Web: Chrome window.ai Prompt API via firebase/ai\n• Android: Native com.google.firebase:firebase-ai (AICore)\n• 0ms Cloud Latency • 100% Private"]
-        Router -->|"PREFER_ON_DEVICE Fallback (InferenceSource.IN_CLOUD)"| Cloud["☁️ CLOUD GEMINI 2.5 FLASH\n• Web: firebase/ai + /api/chat server failover\n• Android/Flutter: Native Bridge + firebase_ai SDK\n• Deep Situational Roleplay & CEFR Analysis"]
+        Router -->|"PREFER_ON_DEVICE (InferenceSource.ON_DEVICE)"| Nano["⚡ ON-DEVICE GEMINI NANO (4 Preview / Prompt API)\n• Web: Chrome 139+ Prompt API via firebase/ai\n• Android: com.google.firebase:firebase-ai OnDeviceModelOption.PREVIEW\n• AI prompt stays local when INFERENCE_SOURCE is ON_DEVICE"]
+        Router -->|"PREFER_ON_DEVICE Fallback (InferenceSource.IN_CLOUD)"| Cloud["☁️ CLOUD GEMINI 2.5 FLASH\n• Web: firebase/ai (+ /api/chat Direct Gemini Server Fallback if blocked)\n• Android/Flutter: Native Bridge + firebase_ai SDK\n• Deep Situational Roleplay & CEFR Analysis"]
         Cloud -.->|"Offline / Sim Offline / Quota Exhausted"| OfflineCore["🛡️ LOCAL OFFLINE RESILIENCE NLP CORE\n• 20-Language Grammar Rules & Category Engine\n• Honestly Badged Separately from Gemini Nano"]
     end
 
@@ -59,8 +59,9 @@ SpeakFlow AI never mislabels deterministic local rules as Gemini Nano. The Live 
 
 | Active Execution Path | Badge Displayed in Call HUD | `engineUsed` Telemetry Key |
 |---|---|---|
-| **Chrome `window.ai` / Android AICore (`InferenceSource.ON_DEVICE`)** | `⚡ ON-DEVICE: GEMINI NANO` | `ON_DEVICE_NANO` |
+| **Chrome 139+ `window.ai` / Android AICore Nano 4 (`InferenceSource.ON_DEVICE`)** | `⚡ ON-DEVICE: GEMINI NANO` | `ON_DEVICE_NANO` |
 | **Firebase AI Logic Cloud / Gemini 2.5 Flash (`InferenceSource.IN_CLOUD`)** | `☁️ CLOUD: GEMINI FLASH [Firebase AI Logic]` | `CLOUD_GEMINI_FLASH` / `CLOUD_GEMINI_2.5_FLASH` |
+| **Server Direct REST Failover (only if Firebase AI SDK is blocked)** | `☁️ SERVER FALLBACK: GEMINI FLASH [/api/chat]` | `CLOUD_GEMINI_FLASH` (`DIRECT_GEMINI_SERVER_FALLBACK` / `DIRECT_GEMINI_FALLBACK`) |
 | **20-Language Local Grammar & Category Fallback / Sim Offline** | `🛡️ OFFLINE / LOCAL FALLBACK: RESILIENCE NLP CORE` | `OFFLINE_RESILIENCE_CORE` |
 
 ---
@@ -68,13 +69,13 @@ SpeakFlow AI never mislabels deterministic local rules as Gemini Nano. The Live 
 ## 🌟 Key Innovations & SDK Integration
 
 ### 1. ⚡ Official Firebase AI Logic Hybrid SDK (Web + Native Android)
-* **Web App (`web-app/src/lib/hybrid-ai.ts`)**: Uses official `firebase/ai` (`getAI`, `getGenerativeModel`, `GoogleAIBackend`, `InferenceMode.PREFER_ON_DEVICE`, `InferenceSource`) checking actual `sdkResult.inferenceSource`. Server-side failover (`/api/chat`) reads `GEMINI_API_KEY` exclusively on the server (never leaked from browser requests).
+* **Web App (`web-app/src/lib/hybrid-ai.ts`)**: Uses official `firebase/ai` (`getAI`, `getGenerativeModel`, `GoogleAIBackend`, `InferenceMode.PREFER_ON_DEVICE`, `InferenceSource`), calls `model.initializeDeviceModel(...)` on user gesture with JSON structured output (`responseMimeType: "application/json"`), and inspects actual `sdkResult.response.inferenceSource`. Only if the client SDK cannot connect (e.g. unconfigured local App Check), failover routes to `/api/chat` (`GEMINI_API_KEY` strictly server-side) and labels telemetry honestly as `Direct Gemini Server Fallback`.
 * **Mobile / Android App (`mobile-app/lib/services/gemini_voice_service.dart` + `MainActivity.kt`)**:
   * Upgraded from deprecated `firebase_vertexai` to official `firebase_ai: ^2.3.0`.
-  * Native Kotlin bridge (`MethodChannel("com.innoxpert.speakflow/hybrid_ai")`) invokes `com.google.firebase:firebase-ai` (`firebase-bom:34.10.0`) with `OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE)` and reports genuine `response.inferenceSource.name` (`ON_DEVICE` vs `IN_CLOUD`) back to Flutter!
-* **Security & App Check**:
-  * Web sets `FIREBASE_APPCHECK_DEBUG_TOKEN` strictly when `NODE_ENV !== "production"`.
-  * `firestore.rules` enforces strict owner isolation and blocks client-side privilege/VIP field escalation (`isVip`, `isVipMonthly`, `subscriptionTier`, `extraMinutes`, `role`).
+  * Native Kotlin bridge (`MethodChannel("com.innoxpert.speakflow/hybrid_ai")`) invokes `com.google.firebase:firebase-ai` (`firebase-bom:35.2.0` + `firebase-ai-ondevice:16.0.0-beta08`) with explicit `OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE, modelOption = OnDeviceModelOption.PREVIEW)` targeting **Gemini Nano 4 Preview**, structured JSON generation config, and genuine `response.inferenceSource.name` (`ON_DEVICE` vs `IN_CLOUD`) reporting back to Flutter!
+* **Scoped Privacy & App Check**:
+  * **On-Device Scope**: Prompts handled on-device (`InferenceSource.ON_DEVICE`) remain local to the browser/device. Note that cloud fallback turns, browser speech-to-text (where OS/browser-backed), Edge Neural TTS (`/api/tts`), and Firestore progress sync involve network requests.
+  * **App Check & Rules**: Web uses `ReCaptchaV3Provider(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY)` in production (`FIREBASE_APPCHECK_DEBUG_TOKEN` strictly guarded to `NODE_ENV !== "production"`). `firestore.rules` enforces strict owner isolation, safe allowlisted admin bootstrap, and blocks client-side privilege/VIP field escalation (`isVip`, `isVipMonthly`, `subscriptionTier`, `extraMinutes`, `role`).
 
 ### 2. 🌍 20-Language × 8-Category Situational Engine
 * Covers **20 languages** (`English`, `Spanish`, `French`, `German`, `Italian`, `Portuguese`, `Japanese`, `Korean`, `Chinese`, `Hindi`, `Tamil`, `Sinhala`, `Arabic`, `Russian`, `Turkish`, `Dutch`, `Swedish`, `Indonesian`, `Thai`, `Vietnamese`) × **8 rich scenario categories** (`Daily`, `Travel`, `Business`, `Interview`, `Healthcare`, `Dining`, `Social`, `Academic`) = **160 curated scenario banks**, anti-repetition tracking, and native-script grammar checks.
@@ -103,17 +104,18 @@ To maintain complete transparency for hackathon judging:
 
 ## 🧪 Judge Verification & Testing Guide
 
-### Instant Judge Sign-In
-* **One-Click Judge Access**: Click **Judge One-Click Access** on the landing/login modal (uses dedicated demo session credentials cleanly without exposing production keys).
+### Instant Judge Access
+* **One-Click Judge Access**: Click **Judge One-Click Access** on `/login` or the landing CTA. It attempts Firebase Anonymous Auth (`signInAnonymously`) so judges receive a real Firebase UID for Firestore persistence, with automatic fallback to an instant local guest-preview profile if anonymous auth is disabled on the environment.
 
-### 1️⃣ Run Web App (Next.js — Port 3001)
+### 1️⃣ Run Web App (Next.js 14.2.16 — Port 3001)
 ```powershell
 cd web-app
 npm install
-# Ensure GEMINI_API_KEY is set in web-app/.env.local
+# Copy .env.example -> .env.local and set GEMINI_API_KEY (+ NEXT_PUBLIC_RECAPTCHA_SITE_KEY in prod)
 npm run dev -- -p 3001
 ```
-* **To test genuine On-Device Gemini Nano in Chrome Desktop**: Enable `chrome://flags/#prompt-api-for-gemini-nano` and `chrome://flags/#optimization-guide-on-device-model` (`Enabled BypassPerfRequirement`), relaunch Chrome, and start any call — the HUD will display `⚡ ON-DEVICE: GEMINI NANO`.
+* **To test genuine On-Device Gemini Nano in Chrome Desktop (v139+)**: Enable `chrome://flags/#prompt-api-for-gemini-nano` and `chrome://flags/#optimization-guide-on-device-model` (`Enabled BypassPerfRequirement`), relaunch Chrome, open DevTools Console (`F12`), and start a call — the HUD displays `⚡ ON-DEVICE: GEMINI NANO` and Console logs `[Firebase AI Logic Hybrid SDK] ... inferenceSource=on_device`.
+* **To test Android Gemini Nano 4 Preview**: Install the built APK on a supported AICore device enrolled in Gemini Nano 4 Preview (`OnDeviceModelOption.PREVIEW`).
 * **To test zero-network fallback**: Click **`✈️ Sim Offline`** in the active call bar — inference switches instantaneously to `🛡️ OFFLINE: RESILIENCE NLP CORE`.
 
 ### 2️⃣ Run Flutter / Android App (Port 8085 Web or Physical Android)
@@ -121,7 +123,7 @@ npm run dev -- -p 3001
 cd mobile-app
 flutter pub get
 
-# Native Android (invokes com.google.firebase:firebase-ai OnDeviceConfig Hybrid SDK)
+# Native Android (invokes com.google.firebase:firebase-ai OnDeviceConfig + OnDeviceModelOption.PREVIEW)
 flutter run -d android
 
 # Flutter Web
@@ -130,14 +132,15 @@ flutter run -d web-server --web-port 8085 --web-hostname localhost
 
 ### 3️⃣ Run Automated Test Suites
 ```powershell
-# Mobile 160-scenario & hybrid verification tests + Dart analyzer
+# Validates 20-language offline grammar/category engine & app smoke boot
+# (Live Hybrid AI SDK inference & Nano 4 execution are verified separately on Chrome 139+ / AICore devices)
 cd mobile-app
-flutter analyze
 flutter test
 
-# Web TypeScript typecheck
+# Web TypeScript typecheck & production build
 cd ..\web-app
 npx tsc --noEmit
+npm run build
 ```
 
 ---
@@ -148,8 +151,8 @@ npx tsc --noEmit
 LANGUAGE PRACTICE/
 ├── mobile-app/
 │   ├── android/app/
-│   │   ├── build.gradle.kts        # com.google.firebase:firebase-ai (firebase-bom 34.10.0)
-│   │   └── src/main/kotlin/.../MainActivity.kt # Native MethodChannel Hybrid AI bridge
+│   │   ├── build.gradle.kts        # com.google.firebase:firebase-ai (firebase-bom 35.2.0 + ondevice beta08)
+│   │   └── src/main/kotlin/.../MainActivity.kt # Native MethodChannel Hybrid AI bridge (Nano 4 PREVIEW)
 │   ├── lib/
 │   │   ├── screens/live_call_screen.dart       # Real-time call room + Honest Telemetry HUD
 │   │   └── services/gemini_voice_service.dart  # firebase_ai + Android Hybrid bridge router
@@ -167,7 +170,7 @@ LANGUAGE PRACTICE/
 
 ---
 
-## 🏆 Hackathon Submission Metadata
+## 🏆 Hackathon Submission Metadata & Licensing
 * **Track**: Google Firebase #BuildHybridAI 2026
 * **Team**: InnoXpert Technologies / Janitha Dilshan (`@janiya2`)
-* **License**: [MIT License](LICENSE)
+* **License**: Source code is released under the [MIT License](LICENSE). Branding, custom coach video avatars, and proprietary visual/audio media assets in `public/` and `assets/` remain property of InnoXpert Technologies and are included for hackathon evaluation/demonstration.

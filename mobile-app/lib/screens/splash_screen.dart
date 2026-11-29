@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'home_screen.dart';
 import 'welcome_screen.dart';
@@ -98,7 +99,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
 
     // Start Animations
     _logoController.forward();
-    Future.delayed(const Duration(milliseconds: 400), () {
+    _textDelayTimer = Timer(const Duration(milliseconds: 400), () {
       if (mounted) _textController.forward();
     });
 
@@ -106,7 +107,10 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     _startLoadingSequence();
   }
 
+  Timer? _textDelayTimer;
+
   Future<User?> _resolveInitialUser() async {
+    if (Firebase.apps.isEmpty) return null;
     try {
       return await AuthSessionService.restoreOrEnsureSession();
     } catch (e) {
@@ -151,13 +155,15 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
 
     // Check Firebase user with graceful resolution from background token restoration
     User? user;
-    try {
-      if (_authRestoreFuture != null) {
-        user = await _authRestoreFuture;
+    if (Firebase.apps.isNotEmpty) {
+      try {
+        if (_authRestoreFuture != null) {
+          user = await _authRestoreFuture;
+        }
+        user ??= FirebaseAuth.instance.currentUser;
+      } catch (e) {
+        debugPrint('Navigation auth check notice: $e');
       }
-      user ??= FirebaseAuth.instance.currentUser;
-    } catch (e) {
-      debugPrint('Navigation auth check notice: $e');
     }
 
     if (!mounted) return;
@@ -185,6 +191,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
 
   @override
   void dispose() {
+    _textDelayTimer?.cancel();
     _progressTimer?.cancel();
     _logoController.dispose();
     _pulseController.dispose();
