@@ -14871,100 +14871,165 @@ export default function StudentWebApp() {
       {/* 4. VIP UPGRADE & GOOGLE PLAY IN-APP BILLING SYNC MODAL */}
       {/* ------------------------------------------------------------- */}
       {showVipModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-200">
-          <div className="w-full max-w-2xl bg-gradient-to-b from-[#131b2e] via-[#0d1527] to-[#070b16] border border-amber-500/40 rounded-3xl p-5 sm:p-7 shadow-[0_25px_80px_rgba(0,0,0,0.9)] relative overflow-hidden my-auto space-y-5">
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xl flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-200">
+          <div
+            className={`w-full max-w-2xl rounded-3xl p-5 sm:p-7 relative overflow-hidden my-auto space-y-5 border shadow-[0_25px_80px_rgba(15,23,42,0.45)] ${
+              isLight
+                ? "bg-gradient-to-b from-[#DCE8FF] via-[#F2F6FF] to-white border-indigo-200/80"
+                : "bg-gradient-to-b from-[#131b2e] via-[#0d1527] to-[#070b16] border-indigo-500/40"
+            }`}
+          >
             {/* Ambient Corner Glows */}
-            <div className="absolute -top-12 -left-12 w-48 h-48 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-12 -right-12 w-48 h-48 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-400/80 to-transparent" />
+            <div className={`absolute -top-12 -left-12 w-48 h-48 rounded-full blur-3xl pointer-events-none ${isLight ? "bg-indigo-300/25" : "bg-indigo-500/15"}`} />
+            <div className={`absolute -bottom-12 -right-12 w-48 h-48 rounded-full blur-3xl pointer-events-none ${isLight ? "bg-sky-300/25" : "bg-cyan-500/15"}`} />
 
             <button
               onClick={() => setShowVipModal(false)}
-              className="absolute top-5 right-5 w-8 h-8 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-all z-20"
+              className={`absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center transition-all z-20 border shadow-sm ${
+                isLight
+                  ? "bg-white/95 hover:bg-white text-slate-700 border-slate-200"
+                  : "bg-slate-800/85 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700"
+              }`}
+              aria-label="Close Pro Modal"
             >
               <X className="w-4 h-4" />
             </button>
 
-            {/* Header: Title & Badges */}
-            <div className="text-center space-y-1.5 relative z-10 pt-1">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10.5px] font-black mb-1">
-                <span>🎁 {subscriptionConfig.trialDays}-Day Free Trial Available • Auto-Renewable</span>
+            {/* Panoramic Learner + AI Robot Hero Banner */}
+            <div className="relative w-full h-44 sm:h-52 rounded-2xl overflow-hidden border-2 border-white/90 shadow-lg shadow-indigo-500/15 bg-[#E8F0FE]">
+              <img
+                src="/images/paywall_pro_hero.jpg"
+                alt="Learner practicing live voice conversation with AI Robot Coach"
+                className="w-full h-full object-cover object-center"
+              />
+              <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-900/30 to-transparent pointer-events-none" />
+              <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/95 text-slate-900 text-[11px] font-extrabold shadow-sm">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  8 AI Coaches • 20 Languages
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50/95 border border-emerald-400/50 text-emerald-800 text-[10.5px] font-extrabold shadow-sm">
+                  <Zap className="w-3 h-3 text-emerald-600" />
+                  HD Voice AI
+                </span>
               </div>
-              <h3 className="text-xl sm:text-2xl font-black text-white">SpeakFlow Pro &amp; VIP Plans</h3>
-              <p className="text-xs text-slate-300 max-w-md mx-auto">
+            </div>
+
+            {/* Header: Title & Badges */}
+            <div className="text-center space-y-1.5 relative z-10">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-[10.5px] font-black tracking-wide shadow-md shadow-indigo-500/25">
+                <Sparkles className="w-3 h-3 text-yellow-300" />
+                <span>SPEAKFLOW PRO • {subscriptionConfig.trialDays}-DAY FREE TRIAL</span>
+              </div>
+              <h3 className={`text-2xl sm:text-3xl font-black tracking-tight ${isLight ? "text-slate-900" : "text-white"}`}>
+                {subscriptionConfig.paywallTitle || "Unlock Full Access"}
+              </h3>
+              <p className={`text-xs sm:text-sm max-w-md mx-auto font-medium ${isLight ? "text-slate-600" : "text-slate-300"}`}>
                 {subscriptionConfig.paywallSubtitle}
               </p>
             </div>
 
-            {/* 3 Exact Mobile App Subscription Tiers (Weekly 3-Day Trial, Monthly Pro, Yearly VIP) */}
+            {/* 3 Subscription Tiers (Weekly 3-Day Trial, Monthly Pro, Yearly VIP) */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 relative z-10 pt-1">
               {/* Weekly Access with 3-Day Free Trial */}
-              <div className="p-4 rounded-2xl bg-gradient-to-b from-emerald-950/35 to-slate-900/90 border-2 border-emerald-400/60 flex flex-col justify-between space-y-2 relative shadow-lg shadow-emerald-500/10">
-                <div className="absolute -top-2.5 right-3 bg-emerald-400 text-slate-950 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shadow">
-                  {subscriptionConfig.trialDays}-Day Free Trial
+              <div
+                className={`p-4 rounded-2xl border-2 flex flex-col justify-between space-y-2 relative shadow-lg ${
+                  isLight
+                    ? "bg-[#F0F4FF] border-indigo-600 shadow-indigo-500/15"
+                    : "bg-gradient-to-b from-emerald-950/35 to-slate-900/90 border-emerald-400/70 shadow-emerald-500/10"
+                }`}
+              >
+                <div className="absolute -top-2.5 right-3 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shadow">
+                  ✓ No payment now
                 </div>
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-black text-xs text-emerald-300">{subscriptionConfig.weeklyName}</span>
+                  <span className={`font-black text-xs ${isLight ? "text-indigo-700" : "text-emerald-300"}`}>
+                    {subscriptionConfig.weeklyName}
+                  </span>
+                  <div className={`text-2xl font-black mt-1 tracking-tight ${isLight ? "text-indigo-700" : "text-white"}`}>
+                    {subscriptionConfig.weeklyPrice} <span className={`text-[11px] font-semibold ${isLight ? "text-slate-500" : "text-slate-400"}`}>/ week</span>
                   </div>
-                  <div className="text-xl font-black text-white mt-1">
-                    {subscriptionConfig.weeklyPrice} <span className="text-[10px] text-slate-400 font-normal">/ week</span>
-                  </div>
-                  <span className="text-[9.5px] font-bold text-emerald-300 block">No payment today • Cancel anytime</span>
-                  <ul className="text-[10px] text-slate-300 space-y-1 mt-2">
-                    <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-400" /> Unlimited AI Voice Calls</li>
-                    <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-400" /> Instant Grammar Repair</li>
-                    <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-emerald-400" /> All 6 Native Coaches</li>
+                  <span className={`text-[10px] font-bold block mt-0.5 ${isLight ? "text-emerald-700" : "text-emerald-300"}`}>
+                    {subscriptionConfig.trialDays}-day free trial • Cancel anytime
+                  </span>
+                  <ul className={`text-[10.5px] space-y-1.5 mt-2.5 ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                    <li className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> Unlimited AI Voice Calls</li>
+                    <li className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> Instant Grammar Repair</li>
+                    <li className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> All 8 AI Voice Coaches</li>
                   </ul>
                 </div>
               </div>
 
               {/* Monthly Pro */}
-              <div className="p-4 rounded-2xl bg-slate-900/90 border border-indigo-400/50 flex flex-col justify-between space-y-2 relative">
+              <div
+                className={`p-4 rounded-2xl border flex flex-col justify-between space-y-2 relative shadow-sm ${
+                  isLight ? "bg-white border-slate-200" : "bg-slate-900/90 border-indigo-400/50"
+                }`}
+              >
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-black text-xs text-indigo-300">{subscriptionConfig.monthlyName}</span>
-                    <span className="text-[9px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full font-bold">Popular</span>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className={`font-black text-xs ${isLight ? "text-slate-900" : "text-indigo-300"}`}>
+                      {subscriptionConfig.monthlyName}
+                    </span>
+                    <span className={`text-[9px] px-2 py-0.5 rounded-full font-extrabold ${isLight ? "bg-indigo-50 text-indigo-700 border border-indigo-200" : "bg-indigo-500/20 text-indigo-300"}`}>
+                      Popular
+                    </span>
                   </div>
-                  <div className="text-xl font-black text-cyan-300 mt-1">
-                    {subscriptionConfig.monthlyPrice} <span className="text-[10px] text-slate-400 font-normal">/ month</span>
+                  <div className={`text-2xl font-black mt-1 tracking-tight ${isLight ? "text-slate-900" : "text-cyan-300"}`}>
+                    {subscriptionConfig.monthlyPrice} <span className={`text-[11px] font-semibold ${isLight ? "text-slate-500" : "text-slate-400"}`}>/ month</span>
                   </div>
-                  <span className="text-[9.5px] text-slate-400 block">Billed monthly via Google Play</span>
-                  <ul className="text-[10px] text-slate-300 space-y-1 mt-2">
-                    <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-cyan-400" /> Unlimited Voice Minutes</li>
-                    <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-cyan-400" /> All 6 Languages Unlocked</li>
-                    <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-cyan-400" /> On-Device SpeakFlow Edge</li>
+                  <span className={`text-[10px] block mt-0.5 ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                    Billed monthly via Google Play
+                  </span>
+                  <ul className={`text-[10.5px] space-y-1.5 mt-2.5 ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                    <li className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-indigo-500 shrink-0" /> Unlimited Voice Minutes</li>
+                    <li className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-indigo-500 shrink-0" /> All 20 Languages Unlocked</li>
+                    <li className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-indigo-500 shrink-0" /> On-Device SpeakFlow Edge</li>
                   </ul>
                 </div>
               </div>
 
               {/* Yearly VIP */}
-              <div className="p-4 rounded-2xl bg-gradient-to-b from-amber-500/15 via-purple-950/40 to-slate-900 border-2 border-amber-400/70 flex flex-col justify-between space-y-2 relative shadow-lg shadow-amber-500/15">
-                <div className="absolute -top-2.5 right-3 bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shadow">
+              <div
+                className={`p-4 rounded-2xl border-2 flex flex-col justify-between space-y-2 relative shadow-md ${
+                  isLight
+                    ? "bg-gradient-to-b from-emerald-50/80 to-white border-emerald-400/70 shadow-emerald-500/10"
+                    : "bg-gradient-to-b from-amber-500/15 via-purple-950/40 to-slate-900 border-amber-400/70 shadow-amber-500/15"
+                }`}
+              >
+                <div className="absolute -top-2.5 right-3 bg-gradient-to-r from-emerald-600 to-teal-500 text-white px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shadow">
                   {subscriptionConfig.yearlySavings}
                 </div>
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-black text-xs text-amber-300">{subscriptionConfig.yearlyName}</span>
+                  <span className={`font-black text-xs ${isLight ? "text-emerald-800" : "text-amber-300"}`}>
+                    {subscriptionConfig.yearlyName}
+                  </span>
+                  <div className={`text-2xl font-black mt-1 tracking-tight ${isLight ? "text-slate-900" : "text-amber-400"}`}>
+                    {subscriptionConfig.yearlyPrice} <span className={`text-[11px] font-semibold ${isLight ? "text-slate-500" : "text-slate-400"}`}>/ year</span>
                   </div>
-                  <div className="text-xl font-black text-amber-400 mt-1">
-                    {subscriptionConfig.yearlyPrice} <span className="text-[10px] text-slate-400 font-normal">/ year</span>
-                  </div>
-                  <span className="text-[9.5px] text-amber-200/80 block">Best value • Full annual mastery</span>
-                  <ul className="text-[10px] text-amber-100/90 space-y-1 mt-2">
-                    <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-amber-400" /> Everything in Monthly Pro</li>
-                    <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-amber-400" /> 2x XP Leaderboard Boost</li>
-                    <li className="flex items-center gap-1.5"><Check className="w-3 h-3 text-amber-400" /> 2 Streak Freezes 🛡️</li>
+                  <span className={`text-[10px] font-semibold block mt-0.5 ${isLight ? "text-emerald-700" : "text-amber-200/80"}`}>
+                    Best value • Full annual mastery
+                  </span>
+                  <ul className={`text-[10.5px] space-y-1.5 mt-2.5 ${isLight ? "text-slate-700" : "text-amber-100/90"}`}>
+                    <li className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> Everything in Monthly Pro</li>
+                    <li className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> 2x XP Leaderboard Boost</li>
+                    <li className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> 2 Streak Freezes 🛡️</li>
                   </ul>
                 </div>
               </div>
             </div>
 
             {/* Google Play Store Billing & Auto-Sync Card with Official Google Play Icon */}
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-[#0F243C]/90 via-[#11182E]/90 to-[#1A1335]/90 border border-cyan-500/35 text-left space-y-2 relative z-10">
+            <div
+              className={`p-4 rounded-2xl border text-left space-y-2 relative z-10 ${
+                isLight
+                  ? "bg-white border-indigo-200/80 shadow-sm"
+                  : "bg-gradient-to-r from-[#0F243C]/90 via-[#11182E]/90 to-[#1A1335]/90 border-cyan-500/35"
+              }`}
+            >
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-slate-950 border border-slate-700 flex items-center justify-center shrink-0">
+                  <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${isLight ? "bg-slate-50 border-slate-200" : "bg-slate-950 border-slate-700"}`}>
                     <svg viewBox="0 0 24 24" className="w-4.5 h-4.5" aria-hidden="true">
                       <path fill="#4285F4" d="M3.61 1.814L13.793 12 3.61 22.186a1.77 1.77 0 0 1-.468-1.224V3.038c0-.478.177-.913.468-1.224z" />
                       <path fill="#34A853" d="M17.209 8.584L13.793 12 3.61 1.814c.385-.316.925-.416 1.445-.131l12.154 6.901z" />
@@ -14973,32 +15038,38 @@ export default function StudentWebApp() {
                     </svg>
                   </div>
                   <div>
-                    <h4 className="font-black text-xs text-white">
+                    <h4 className={`font-black text-xs ${isLight ? "text-slate-900" : "text-white"}`}>
                       Google Play In-App Subscriptions &amp; {subscriptionConfig.trialDays}-Day Free Trial
                     </h4>
-                    <span className="text-[10px] text-slate-400">Protected checkout via Google Play Billing</span>
+                    <span className={`text-[10px] ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                      Protected checkout via Google Play Billing
+                    </span>
                   </div>
                 </div>
-                <span className="text-[9.5px] font-black text-emerald-300 bg-emerald-500/20 border border-emerald-500/35 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className={`text-[9.5px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1.5 border ${isLight ? "text-emerald-700 bg-emerald-50 border-emerald-200" : "text-emerald-300 bg-emerald-500/20 border-emerald-500/35"}`}>
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   <span>Auto-Syncs Web &amp; Mobile</span>
                 </span>
               </div>
-              <p className="text-[11.5px] text-slate-300 leading-relaxed">
-                Start your <b className="text-emerald-300">{subscriptionConfig.trialDays}-day free trial</b> or switch packages safely inside the <b className="text-white">SpeakFlow Android App</b>. Your subscription syncs through Firebase immediately so Web &amp; Mobile stay unlocked together.
+              <p className={`text-[11.5px] leading-relaxed ${isLight ? "text-slate-600" : "text-slate-300"}`}>
+                Start your <b className={isLight ? "text-emerald-700" : "text-emerald-300"}>{subscriptionConfig.trialDays}-day free trial</b> or switch packages safely inside the <b className={isLight ? "text-slate-900" : "text-white"}>SpeakFlow Android App</b>. Your subscription syncs through Firebase immediately so Web &amp; Mobile stay unlocked together.
               </p>
             </div>
 
             {/* QR Code & Direct Download Row */}
             {(() => {
               const appTargetUrl = landingConfig.playStoreUrl || landingConfig.apkDownloadUrl || "https://play.google.com/store/apps/details?id=com.innoxpert.speakflow";
-              const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(appTargetUrl)}&color=38-189-248&bgcolor=15-23-42`;
+              const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(appTargetUrl)}&color=${isLight ? "30-41-59" : "38-189-248"}&bgcolor=${isLight ? "255-255-255" : "15-23-42"}`;
 
               return (
-                <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex flex-col sm:flex-row items-center gap-4 sm:gap-6 relative z-10">
+                <div
+                  className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-center gap-4 sm:gap-6 relative z-10 ${
+                    isLight ? "bg-white border-slate-200 shadow-sm" : "bg-slate-950/80 border-slate-800/90"
+                  }`}
+                >
                   {/* Glowing QR Code Frame */}
                   <div className="relative shrink-0 flex flex-col items-center">
-                    <div className="w-36 h-36 rounded-2xl p-2 bg-[#0F172A] border-2 border-cyan-400/50 shadow-xl shadow-cyan-500/20 flex items-center justify-center relative overflow-hidden group">
+                    <div className={`w-36 h-36 rounded-2xl p-2 border-2 shadow-lg flex items-center justify-center relative overflow-hidden group ${isLight ? "bg-white border-indigo-200 shadow-indigo-500/10" : "bg-[#0F172A] border-cyan-400/50 shadow-cyan-500/20"}`}>
                       <img
                         src={qrImgUrl}
                         alt="Scan QR to Download SpeakFlow App"
@@ -15007,9 +15078,9 @@ export default function StudentWebApp() {
                           (e.currentTarget as any).src = "https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=https://play.google.com/store/apps/details?id=com.innoxpert.speakflow";
                         }}
                       />
-                      <div className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent animate-[pulse_2s_infinite]" />
+                      <div className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-indigo-400 to-transparent animate-[pulse_2s_infinite]" />
                     </div>
-                    <span className="text-[10px] text-cyan-300 font-bold mt-1.5 flex items-center gap-1">
+                    <span className={`text-[10px] font-bold mt-1.5 flex items-center gap-1 ${isLight ? "text-indigo-700" : "text-cyan-300"}`}>
                       <QrCode className="w-3 h-3" />
                       <span>Point Phone Camera</span>
                     </span>
@@ -15018,8 +15089,8 @@ export default function StudentWebApp() {
                   {/* Actions & Instructions */}
                   <div className="space-y-3 flex-1 text-center sm:text-left">
                     <div>
-                      <h5 className="font-bold text-xs text-white">Get SpeakFlow AI on Google Play</h5>
-                      <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
+                      <h5 className={`font-bold text-xs ${isLight ? "text-slate-900" : "text-white"}`}>Get SpeakFlow AI on Google Play</h5>
+                      <p className={`text-[11px] leading-relaxed mt-0.5 ${isLight ? "text-slate-600" : "text-slate-400"}`}>
                         Scan the QR code with your phone camera or tap below to install from Google Play Store.
                       </p>
                     </div>
@@ -15030,7 +15101,7 @@ export default function StudentWebApp() {
                         href={appTargetUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="py-2 px-3.5 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-black text-xs shadow-md flex items-center gap-2 transition-all hover:scale-[1.02]"
+                        className={`py-2 px-3.5 rounded-xl font-black text-xs shadow-md flex items-center gap-2 transition-all hover:scale-[1.02] ${isLight ? "bg-indigo-600 hover:bg-indigo-700 text-white" : "bg-white hover:bg-slate-100 text-slate-950"}`}
                       >
                         <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
                           <path fill="#4285F4" d="M3.61 1.814L13.793 12 3.61 22.186a1.77 1.77 0 0 1-.468-1.224V3.038c0-.478.177-.913.468-1.224z" />
@@ -15046,26 +15117,26 @@ export default function StudentWebApp() {
                         href={landingConfig.apkDownloadUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="py-2 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-700 flex items-center gap-1.5 transition-all hover:scale-[1.02]"
+                        className={`py-2 px-3.5 rounded-xl font-bold text-xs border flex items-center gap-1.5 transition-all hover:scale-[1.02] ${isLight ? "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200" : "bg-slate-800 hover:bg-slate-700 text-white border-slate-700"}`}
                       >
-                        <Download className="w-3.5 h-3.5 text-cyan-400" />
+                        <Download className={`w-3.5 h-3.5 ${isLight ? "text-indigo-600" : "text-cyan-400"}`} />
                         <span>Download APK</span>
                       </a>
 
                       {/* Copy Link Button */}
                       <button
                         onClick={() => handleCopyAppUrl(appTargetUrl)}
-                        className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs border border-slate-700 flex items-center gap-1.5 transition-all"
+                        className={`py-2 px-3 rounded-xl text-xs border flex items-center gap-1.5 transition-all ${isLight ? "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200" : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700"}`}
                         title="Copy App Download Link"
                       >
                         {copiedAppUrl ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                            <span className="text-emerald-400 font-bold">Copied!</span>
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            <span className="text-emerald-600 font-bold">Copied!</span>
                           </>
                         ) : (
                           <>
-                            <Copy className="w-3.5 h-3.5 text-slate-400" />
+                            <Copy className="w-3.5 h-3.5 opacity-70" />
                             <span>Copy Link</span>
                           </>
                         )}
@@ -15075,12 +15146,12 @@ export default function StudentWebApp() {
                     {/* Active Membership Status */}
                     <div className="pt-1 text-[10.5px]">
                       {isPremiumMember ? (
-                        <span className="text-emerald-400 font-bold flex items-center justify-center sm:justify-start gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                        <span className={`font-bold flex items-center justify-center sm:justify-start gap-1 ${isLight ? "text-emerald-700" : "text-emerald-400"}`}>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                           <span>Active for {profileDisplayName} (Synced via Google Play Billing)</span>
                         </span>
                       ) : (
-                        <span className="text-slate-400">
+                        <span className={isLight ? "text-slate-600" : "text-slate-400"}>
                           Current status: Free Explorer • Start your {subscriptionConfig.trialDays}-day free trial in Android App.
                         </span>
                       )}
@@ -15091,12 +15162,12 @@ export default function StudentWebApp() {
             })()}
 
             <div className="flex items-center justify-between pt-1 relative z-10">
-              <span className="text-[10px] text-slate-500">
+              <span className={`text-[10px] ${isLight ? "text-slate-500" : "text-slate-500"}`}>
                 Play Store links editable via Admin Panel CMS
               </span>
               <button
                 onClick={() => setShowVipModal(false)}
-                className="py-2 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition-all"
+                className={`py-2 px-5 rounded-xl font-bold text-xs transition-all border ${isLight ? "bg-white hover:bg-slate-100 text-slate-700 border-slate-200" : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-transparent"}`}
               >
                 Close
               </button>
