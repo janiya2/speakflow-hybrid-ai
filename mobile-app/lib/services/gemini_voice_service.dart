@@ -28,7 +28,7 @@ class GrammarCorrection {
     required this.correction,
     required this.explanation,
     required this.spokenReply,
-    this.modelUsed = 'gemini-2.5-flash',
+    this.modelUsed = 'gemini-3.5-flash',
     this.targetPhrase = '',
     this.nextQuestion = '',
     this.engineUsed = 'CLOUD_GEMINI_2.5_FLASH',
@@ -131,8 +131,9 @@ Reply strictly with a JSON object in this format:
 Do not include any explanation or markdown formatting, just the raw JSON.''';
 
         final model = FirebaseAI.googleAI().generativeModel(
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.5-flash',
           generationConfig: GenerationConfig(
+            responseMimeType: 'application/json',
             temperature: 0.2,
             maxOutputTokens: 80,
           ),
@@ -186,9 +187,9 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
         words > 20;
 
     if (isComplexScenario) {
-      return 'gemini-2.5-flash';
+      return 'gemini-3.5-flash';
     }
-    return 'gemini-2.5-flash-lite';
+    return 'gemini-3.5-flash-lite';
   }
 
   Map<String, dynamic> _extractJsonObject(String rawText) {
@@ -213,7 +214,7 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
   /// and returns real `inferenceSource`.
   Future<Map<String, String>?> _invokeAndroidNativeHybrid({
     required String prompt,
-    String modelName = 'gemini-2.5-flash',
+    String modelName = 'gemini-3.5-flash',
     String mode = 'PREFER_ON_DEVICE',
     String modelOption = 'PREVIEW',
     bool expectJson = true,
@@ -334,7 +335,7 @@ TASK:
     // 1A. NATIVE ANDROID HYBRID BRIDGE (`PREFER_ON_DEVICE` + `OnDeviceModelOption.PREVIEW` for Gemini Nano 4)
     final nativeOpening = await _invokeAndroidNativeHybrid(
       prompt: prompt,
-      modelName: 'gemini-2.5-flash',
+      modelName: 'gemini-3.5-flash',
       mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
       modelOption: 'PREVIEW',
       expectJson: false,
@@ -351,7 +352,7 @@ TASK:
     if (_isFirebaseAiAvailable) {
       try {
         final aiModel = FirebaseAI.googleAI().generativeModel(
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.5-flash',
           generationConfig: GenerationConfig(
             temperature: 0.85,
             maxOutputTokens: 120,
@@ -380,7 +381,7 @@ TASK:
     for (final activeKey in keyPool) {
       try {
         final url = Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$activeKey',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$activeKey',
         );
 
         final response = await http
@@ -492,7 +493,7 @@ Reply ONLY with valid JSON:
       if (!simulateOffline && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         final nativeNano = await _invokeAndroidNativeHybrid(
           prompt: prompt,
-          modelName: 'gemini-2.5-flash',
+          modelName: 'gemini-3.5-flash',
           mode: 'ONLY_ON_DEVICE',
           modelOption: 'PREVIEW',
           expectJson: true,
@@ -536,7 +537,7 @@ Reply ONLY with valid JSON:
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       final nativeRes = await _invokeAndroidNativeHybrid(
         prompt: prompt,
-        modelName: 'gemini-2.5-flash',
+        modelName: 'gemini-3.5-flash',
         mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
         modelOption: 'PREVIEW',
         expectJson: true,
@@ -559,7 +560,7 @@ Reply ONLY with valid JSON:
             nextQuestion: parsed['nextQuestion'] ?? '',
             modelUsed: isLocal
                 ? 'Firebase AI Hybrid (On-Device Gemini Nano 4 Preview)'
-                : 'Firebase AI Hybrid (Cloud Gemini 2.5 Flash)',
+                : 'Firebase AI Hybrid (Cloud Gemini 3.5 Flash)',
             engineUsed: isLocal ? 'ON_DEVICE_NANO' : 'CLOUD_GEMINI_2.5_FLASH',
             latencyMs: stopwatch.elapsedMilliseconds,
             isOfflineFallback: false,
@@ -574,7 +575,7 @@ Reply ONLY with valid JSON:
     if (_isFirebaseAiAvailable) {
       try {
         final aiModel = FirebaseAI.googleAI().generativeModel(
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.5-flash',
           generationConfig: GenerationConfig(
             responseMimeType: 'application/json',
             temperature: 0.7,
@@ -585,9 +586,7 @@ Reply ONLY with valid JSON:
             .timeout(const Duration(milliseconds: 3500));
         final text = aiResponse.text?.trim();
         if (text != null && text.isNotEmpty) {
-          final cleanJson =
-              text.replaceAll(RegExp(r'^```json\s*|\s*```$', multiLine: true), '').trim();
-          final parsed = jsonDecode(cleanJson);
+          final parsed = _extractJsonObject(text);
           debugPrint('Firebase AI Logic inference completed in ${stopwatch.elapsedMilliseconds}ms');
           return GrammarCorrection(
             hasCorrection: parsed['hasCorrection'] ?? false,
@@ -597,7 +596,7 @@ Reply ONLY with valid JSON:
             spokenReply: parsed['spokenReply'] ?? 'Great! Tell me more.',
             targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
             nextQuestion: parsed['nextQuestion'] ?? '',
-            modelUsed: 'Firebase AI Logic (Gemini 2.5 Flash)',
+            modelUsed: 'Firebase AI Logic (Gemini 3.5 Flash)',
             engineUsed: 'CLOUD_GEMINI_2.5_FLASH',
             latencyMs: stopwatch.elapsedMilliseconds,
             isOfflineFallback: false,
@@ -619,8 +618,8 @@ Reply ONLY with valid JSON:
     final keyPool = _buildOrderedKeyPool();
     if (keyPool.isNotEmpty) {
       final candidateModels = [
-        'gemini-2.5-flash-lite',
-        'gemini-2.5-flash',
+        'gemini-3.5-flash-lite',
+        'gemini-3.5-flash',
       ];
       for (final activeKey in keyPool) {
         for (final modelName in candidateModels) {

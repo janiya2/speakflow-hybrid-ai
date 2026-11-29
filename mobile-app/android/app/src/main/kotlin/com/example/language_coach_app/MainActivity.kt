@@ -43,7 +43,7 @@ class MainActivity : FlutterActivity() {
                             result.error("INVALID_ARGS", "Prompt must not be empty", null)
                             return@setMethodCallHandler
                         }
-                        val modelName = call.argument<String>("modelName") ?: "gemini-2.5-flash"
+                        val modelName = call.argument<String>("modelName") ?: "gemini-3.5-flash"
                         val modeArg = call.argument<String>("mode") ?: "PREFER_ON_DEVICE"
                         val optionArg = call.argument<String>("modelOption") ?: "PREVIEW"
                         val expectJson = call.argument<Boolean>("expectJson") ?: true

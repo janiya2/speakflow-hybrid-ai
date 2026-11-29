@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const VERIFIED_MODEL_PRIORITY = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
   "gemini-flash-lite-latest",
-  "gemini-2.5-flash",
   "gemini-3-flash-preview",
-  "gemini-flash-latest",
+  "gemini-2.5-flash",
 ];
 
 const RETIRED_MODELS = new Set([

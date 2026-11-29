@@ -619,7 +619,7 @@ export async function initializeOnDeviceHybridModel(
       if (!ai) return false;
       const model = getGenerativeModel(ai, {
         mode: InferenceMode.PREFER_ON_DEVICE,
-        inCloudParams: { model: "gemini-2.5-flash" },
+        inCloudParams: { model: "gemini-3.5-flash" },
         onDeviceParams: {},
       });
       if (typeof (model as any).initializeDeviceModel === "function") {
@@ -719,7 +719,7 @@ export async function executeHybridInference(
       const cloudModelName =
         selectedModel && selectedModel !== "smart-routing" && selectedModel !== "auto"
           ? selectedModel
-          : "gemini-2.5-flash";
+          : "gemini-3.5-flash";
 
       const model = getGenerativeModel(ai, {
         mode,
@@ -833,7 +833,7 @@ Respond strictly with a JSON object matching this schema:
           scenario: richScenario || scenario,
           drillModeEnabled,
           conversationHistory,
-          selectedModel: selectedModel || "gemini-2.5-flash",
+          selectedModel: selectedModel || "gemini-3.5-flash",
         }),
       });
       if (apiRes.ok) {
@@ -841,7 +841,7 @@ Respond strictly with a JSON object matching this schema:
         if (data && data.spokenReply) {
           const latency = Math.round(performance.now() - startTime);
           console.info(
-            `[SpeakFlow Cloud Failover] route=/api/chat | inferenceSource=in_cloud | model=${data.modelIdentifier || data.modelUsed || "gemini-2.5-flash"} | latency=${latency}ms`
+            `[SpeakFlow Cloud Failover] route=/api/chat | inferenceSource=in_cloud | model=${data.modelIdentifier || data.modelUsed || "gemini-3.5-flash"} | latency=${latency}ms`
           );
           return {
             hasCorrection: Boolean(data.hasCorrection),
@@ -854,7 +854,7 @@ Respond strictly with a JSON object matching this schema:
             engineUsed: "CLOUD_GEMINI_FLASH",
             latencyMs: latency,
             isOfflineFallback: false,
-            modelIdentifier: `Direct Gemini Server Fallback (${data.modelIdentifier || data.modelUsed || "gemini-2.5-flash"})`,
+            modelIdentifier: `Direct Gemini Server Fallback (${data.modelIdentifier || data.modelUsed || "gemini-3.5-flash"})`,
             telemetryRoute: "DIRECT_GEMINI_SERVER_FALLBACK",
           };
         }

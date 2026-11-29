@@ -1269,7 +1269,7 @@ export default function StudentWebApp() {
   }, [selectedLanguage]);
 
   // Gemini Model & Hybrid Inference Config (keys remain strictly server-side)
-  const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
+  const [selectedModel, setSelectedModel] = useState("gemini-3.5-flash");
   const [drillModeEnabled, setDrillModeEnabled] = useState(true);
 
   // Google Firebase #BuildHybridAI 2026: Hybrid Inference State
@@ -1277,7 +1277,7 @@ export default function StudentWebApp() {
   const [hybridLatency, setHybridLatency] = useState<number>(0);
   const [hybridModeSetting, setHybridModeSetting] = useState<HybridModeSetting>("auto");
   const [simulateOffline, setSimulateOffline] = useState<boolean>(false);
-  const [engineModelLabel, setEngineModelLabel] = useState<string>("Firebase AI Logic (Cloud Gemini 2.5 Flash)");
+  const [engineModelLabel, setEngineModelLabel] = useState<string>("Firebase AI Logic (Cloud Gemini 3.5 Flash)");
   const [isDirectServerFallback, setIsDirectServerFallback] = useState<boolean>(false);
   const [nanoWarmupState, setNanoWarmupState] = useState<"idle" | "warming" | "ready" | "fallback">("idle");
   const [nanoDownloadPct, setNanoDownloadPct] = useState<number>(0);
