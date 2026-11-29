@@ -611,14 +611,14 @@ export async function executeHybridInference(
   const isPhysicallyOffline = typeof navigator !== "undefined" && !navigator.onLine;
   const isOffline = isPhysicallyOffline || simulateOffline;
 
-  // RULE 1: IF USER FORCED ON-DEVICE NANO EXCLUSIVELY OR IS PHYSICALLY OFFLINE
-  if (isOffline || modeSetting === "nano_only") {
+  // RULE 1: IF PHYSICALLY OFFLINE OR SIMULATING OFFLINE -> LOCAL ON-DEVICE / RESILIENCE CORE IMMEDIATELY
+  if (isOffline) {
     return await executeOnDeviceInference(
       spokenText,
       language,
       richScenario || scenario,
       drillModeEnabled,
-      isOffline,
+      true,
       startTime,
       conversationHistory,
       { topicTitle, category, subCategory, starterQuestions }
@@ -632,6 +632,8 @@ export async function executeHybridInference(
       if (ai) {
       const mode = modeSetting === "cloud_only"
         ? InferenceMode.ONLY_IN_CLOUD
+        : modeSetting === "nano_only"
+        ? InferenceMode.ONLY_ON_DEVICE
         : InferenceMode.PREFER_ON_DEVICE;
 
       const cloudModelName =
@@ -674,8 +676,10 @@ Respond strictly with a JSON object matching this schema:
 
       const sdkResult = await model.generateContent(prompt);
       const rawText = sdkResult.response.text();
-      const inferenceSource = (sdkResult as any).inferenceSource;
-      const isLocalDevice = inferenceSource === InferenceSource.ON_DEVICE || inferenceSource === "on_device";
+      const inferenceSource =
+        sdkResult.response?.inferenceSource ?? (sdkResult as any).inferenceSource;
+      const isLocalDevice =
+        inferenceSource === InferenceSource.ON_DEVICE || inferenceSource === "on_device";
 
       const cleanJson = rawText.replace(/^```json\s*|\s*```$/g, "").trim();
       const parsed = JSON.parse(cleanJson);
@@ -702,8 +706,22 @@ Respond strictly with a JSON object matching this schema:
       if (msg.includes("401") || msg.toLowerCase().includes("app check")) {
         isFirebaseAppCheckBlocked = true;
       }
-      console.info("[Firebase AI Logic SDK] Skipping to Cloud Failover / Local Core for this session:", msg.slice(0, 120));
+      console.info("[Firebase AI Logic SDK] Skipping to Failover / Local Core for this session:", msg.slice(0, 120));
     }
+  }
+
+  // If user forced nano_only and Firebase AI ONLY_ON_DEVICE isn't enabled in browser, run direct window.ai / local engine
+  if (modeSetting === "nano_only") {
+    return await executeOnDeviceInference(
+      spokenText,
+      language,
+      richScenario || scenario,
+      drillModeEnabled,
+      false,
+      startTime,
+      conversationHistory,
+      { topicTitle, category, subCategory, starterQuestions }
+    );
   }
 
   // RULE 2B: CLOUD SERVER RESILIENCE FAILOVER (/api/chat -> Gemini 2.5 Flash)

@@ -1266,10 +1266,7 @@ export default function StudentWebApp() {
     }
   }, [selectedLanguage]);
 
-  // Gemini Settings & Multi-Key Failover Pool
-  const [geminiApiKey, setGeminiApiKey] = useState("");
-  const [fallbackKeys, setFallbackKeys] = useState<string[]>([]);
-  const [keyRotationStrategy, setKeyRotationStrategy] = useState("free-first-then-paid");
+  // Gemini Model & Hybrid Inference Config (keys remain strictly server-side)
   const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
   const [drillModeEnabled, setDrillModeEnabled] = useState(true);
 
@@ -1278,8 +1275,7 @@ export default function StudentWebApp() {
   const [hybridLatency, setHybridLatency] = useState<number>(0);
   const [hybridModeSetting, setHybridModeSetting] = useState<HybridModeSetting>("auto");
   const [simulateOffline, setSimulateOffline] = useState<boolean>(false);
-  const [engineModelLabel, setEngineModelLabel] = useState<string>("SpeakFlow Cloud Neural v2.5");
-  const keyCooldownsRef = useRef<Map<string, number>>(new Map());
+  const [engineModelLabel, setEngineModelLabel] = useState<string>("Firebase AI Logic (Cloud Gemini 2.5 Flash)");
 
   // AI Voice Coach Persona Selection
   const [selectedCoach, setSelectedCoach] = useState<CoachModel>(COACHES[0]);
@@ -3155,32 +3151,34 @@ export default function StudentWebApp() {
     loadTopics();
   }, []);
 
-  // 4. Load API Keys from Firestore when authenticated
+  // 4. Load Non-Sensitive AI Model Preferences from Firestore when authenticated
   useEffect(() => {
-    async function loadApiKeys() {
+    async function loadAiPreferences() {
       if (!auth.currentUser) return;
-      for (const docId of ["api_keys", "ai_config"]) {
+      for (const docId of ["ai_config", "api_keys"]) {
         try {
           const docRef = doc(db, COLLECTIONS.SETTINGS, docId);
           const docSnap = await getDoc(docRef);
           if (docSnap.exists()) {
             const data = docSnap.data();
-            if (data.geminiApiKey) setGeminiApiKey(data.geminiApiKey);
-            if (data.fallbackKeys && Array.isArray(data.fallbackKeys)) {
-              setFallbackKeys(data.fallbackKeys);
+            const candidateModel = data.activeModel || data.selectedModel;
+            if (
+              typeof candidateModel === "string" &&
+              candidateModel.trim() &&
+              candidateModel !== "gemini-3.5-flash-lite" &&
+              candidateModel !== "gemini-1.5-flash"
+            ) {
+              setSelectedModel(candidateModel.trim());
             }
-            if (data.keyRotationStrategy) {
-              setKeyRotationStrategy(data.keyRotationStrategy);
-            }
-            if (data.activeModel || data.selectedModel) {
-              setSelectedModel(data.activeModel || data.selectedModel);
+            if (typeof data.drillModeEnabled === "boolean") {
+              setDrillModeEnabled(data.drillModeEnabled);
             }
             break;
           }
         } catch (_) {}
       }
     }
-    loadApiKeys();
+    loadAiPreferences();
   }, [user]);
 
   // 5A. Load & Sync User Profile Doc from Firestore lang_users/{uid}
