@@ -336,12 +336,16 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     'his', 'her', 'our', 'their', 'this', 'these', 'those', 'very', 'really',
   };
 
+  static final RegExp _nonSpeechCharsRegex = RegExp(r'[^\p{L}\p{N}\p{M}\s]', unicode: true);
+
+  String _normalizeForSpeechCompare(String text) {
+    return text.toLowerCase().replaceAll(_nonSpeechCharsRegex, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
   int _naturalPauseDelayMs(String text, {required bool isFinalResult}) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return 2200;
-    final words = trimmed
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^\w\s]'), '')
+    final words = _normalizeForSpeechCompare(trimmed)
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .toList();
@@ -848,7 +852,9 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
         n.contains('fis') ||
         n.contains('cfs') ||
         n.contains('afh') ||
-        n.contains('cfl')) {
+        n.contains('cfl') ||
+        n.contains('taf') || // ta-in-x-taf (Tamil Female)
+        n.contains('tac')) { // ta-in-x-tac (Tamil Female)
       return false;
     }
     return n.contains('male') ||
@@ -867,7 +873,10 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
         n.contains('aub') ||
         n.contains('ahp') ||
         n.contains('keita') ||
-        n.contains('naoki');
+        n.contains('naoki') ||
+        n.contains('tag') || // ta-in-x-tag (Tamil Male)
+        n.contains('tad') || // ta-in-x-tad (Tamil Male)
+        n.contains('tab');   // ta-in-x-tab (Tamil Male)
   }
 
   double _getPlatformSpeechRate(CoachPersona coach) {
@@ -954,31 +963,42 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       }
 
       if (voices is List && voices.isNotEmpty) {
-        final targetLang = widget.topic.language.toLowerCase();
+        final shortCode = langCode.split('-').first.toLowerCase();
+        const Map<String, List<String>> langKeywords = {
+          'ja': ['japanese', '日本語', 'japan'],
+          'ko': ['korean', '한국'],
+          'es': ['spanish', 'español'],
+          'ar': ['arabic', 'عربي'],
+          'ta': ['tamil', 'தமிழ்'],
+          'si': ['sinhala', 'sinha', 'සිංහල'],
+          'fr': ['french', 'français'],
+          'de': ['german', 'deutsch'],
+          'hi': ['hindi', 'हिन्दी'],
+          'zh': ['chinese', 'mandarin', '中文'],
+          'it': ['italian', 'italiano'],
+          'pt': ['portuguese', 'português'],
+          'ru': ['russian', 'русский'],
+          'nl': ['dutch', 'nederlands'],
+          'tr': ['turkish', 'türkçe'],
+          'vi': ['vietnamese', 'tiếng việt'],
+          'id': ['indonesian', 'bahasa'],
+          'th': ['thai', 'ไทย'],
+          'sv': ['swedish', 'svenska'],
+          'en': ['english'],
+        };
+        final keywords = langKeywords[shortCode] ?? const ['english'];
 
-        // 1. Filter voices for the current learning language
+        // 1. Filter voices strictly for the current learning language (NEVER fall back to English for Sinhala/Tamil/etc.!)
         final List<Map<String, String>> candidatePool = [];
         for (final v in voices) {
           if (v is! Map) continue;
           final name = (v['name'] ?? '').toString();
           final locale = (v['locale'] ?? '').toString();
-          final locLower = locale.toLowerCase();
+          final locLower = locale.toLowerCase().replaceAll('_', '-');
           final nameLower = name.toLowerCase();
 
-          bool langMatches = false;
-          if (targetLang.contains('jap')) {
-            langMatches = locLower.startsWith('ja') || locLower.contains('jp') || nameLower.contains('japanese') || nameLower.contains('日本語') || nameLower.contains('japan');
-          } else if (targetLang.contains('kor')) {
-            langMatches = locLower.startsWith('ko') || locLower.contains('kr') || nameLower.contains('korean') || nameLower.contains('한국');
-          } else if (targetLang.contains('span')) {
-            langMatches = locLower.startsWith('es') || nameLower.contains('spanish') || nameLower.contains('español');
-          } else if (targetLang.contains('arab')) {
-            langMatches = locLower.startsWith('ar') || nameLower.contains('arabic') || nameLower.contains('عربي');
-          } else if (targetLang.contains('tamil')) {
-            langMatches = locLower.startsWith('ta') || nameLower.contains('tamil') || nameLower.contains('தமிழ்');
-          } else {
-            langMatches = locLower.startsWith('en') || nameLower.contains('english');
-          }
+          final bool isTargetLocale = locLower == shortCode || locLower.startsWith('$shortCode-');
+          final bool langMatches = isTargetLocale || keywords.any((kw) => nameLower.contains(kw));
 
           if (langMatches) {
             candidatePool.add({'name': name, 'locale': locale});
@@ -986,7 +1006,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
         }
 
         // CRITICAL FIX: If candidatePool has matching voices for this target language, select from it!
-        // If candidatePool is EMPTY (e.g. device has no custom voice installed for Tamil/Arabic),
+        // If candidatePool is EMPTY (e.g. device has no custom voice installed for Sinhala/Tamil/Arabic),
         // DO NOT fallback to English voices! Fallback must be null so that _tts.setLanguage()
         // uses the platform's native synthesizer directly without being corrupted by an English voice!
         if (candidatePool.isNotEmpty) {
@@ -1033,8 +1053,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                   n.contains('eee') || // es-es-x-eee
                   n.contains('ard') || // ar-xa-x-ard
                   n.contains('are') || // ar-xa-x-are
-                  n.contains('tag') || // ta-in-x-tag
-                  n.contains('tad') || // ta-in-x-tad
+                  n.contains('taf') || // ta-in-x-taf (Tamil Female)
+                  n.contains('tac') || // ta-in-x-tac (Tamil Female)
                   n.contains('sfg') ||
                   n.contains('tpf') ||
                   n.contains('iof') ||
@@ -1050,16 +1070,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
             if (matchedVoice == null) {
               for (final v in poolToUse) {
                 final n = v['name']!.toLowerCase();
-                final isMale = n.contains('male') ||
-                    n.contains('#male') ||
-                    n.contains('-male') ||
-                    n.contains('_m0') ||
-                    n.contains('david') ||
-                    n.contains('mark') ||
-                    n.contains('george') ||
-                    n.contains('guy') ||
-                    n.contains('man') ||
-                    n.contains('boy') ||
+                final isMale = _isExplicitMaleVoice(n) ||
                     n.contains('koa') ||
                     n.contains('kob') ||
                     n.contains('koe') ||
@@ -1068,9 +1079,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                     n.contains('eeb') ||
                     n.contains('eec') ||
                     n.contains('arc') ||
-                    n.contains('arb') ||
-                    n.contains('tab') ||
-                    n.contains('tac');
+                    n.contains('arb');
                 if (!isMale) {
                   matchedVoice = v;
                   break;
@@ -1108,6 +1117,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                     n.contains('aria') ||
                     n.contains('jenny') ||
                     n.contains('ayumi') ||
+                    n.contains('taf') ||
+                    n.contains('tac') ||
                     n.contains('sfg') ||
                     n.contains('tpf') ||
                     n.contains('iof') ||
@@ -1173,9 +1184,9 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
     try {
       final url = _getTtsApiUrl(textToPlay, language);
-      debugPrint('Fetching Edge Neural TTS (2.0s race): $url');
-      // Hard 2.0s HTTP timeout prevents MediaPlayer TCP hang on slow mobile connections
-      final resp = await http.get(Uri.parse(url)).timeout(const Duration(milliseconds: 2000));
+      debugPrint('Fetching Edge Neural TTS (4.5s budget): $url');
+      // 4.5s HTTP timeout accommodates cold Vercel Edge Neural TTS synthesis for Sinhala & Tamil while preventing mobile TCP hangs
+      final resp = await http.get(Uri.parse(url)).timeout(const Duration(milliseconds: 4500));
       if (!mounted || _callEnded || genId != _speechGenId) return false;
       if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) {
         return false;
@@ -1197,7 +1208,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       }
       return true;
     } catch (e) {
-      debugPrint('Cloud Edge Neural TTS fast failover (<2s) to local TTS: $e');
+      debugPrint('Cloud Edge Neural TTS failover (<4.5s) to local TTS: $e');
       _isUsingCloudAudio = false;
       return false;
     }
@@ -1467,12 +1478,12 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   }
 
   bool _isAcousticEcho(String utterance) {
-    final u = utterance.toLowerCase().replaceAll(RegExp(r'[^\w\s]'), '').trim();
+    final u = _normalizeForSpeechCompare(utterance);
     if (u.isEmpty) return true;
 
     // A. Drill Mode: if user is repeating the drill target phrase, NEVER treat as echo!
     if (_isDrillMode && _targetPhraseToRepeat.isNotEmpty) {
-      final target = _targetPhraseToRepeat.toLowerCase().replaceAll(RegExp(r'[^\w\s]'), '').trim();
+      final target = _normalizeForSpeechCompare(_targetPhraseToRepeat);
       if (u == target || (u.length > 3 && target.contains(u)) || (target.length > 3 && u.contains(target))) {
         return false;
       }
@@ -1503,8 +1514,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     }
 
     // E. Long Sentence Echo: Only flag as echo if the microphone picked up almost the ENTIRE bot sentence
-    final botSub = _botSubtitle.toLowerCase().replaceAll(RegExp(r'[^\w\s]'), '').trim();
-    final botQ = _lastBotQuestion.toLowerCase().replaceAll(RegExp(r'[^\w\s]'), '').trim();
+    final botSub = _normalizeForSpeechCompare(_botSubtitle);
+    final botQ = _normalizeForSpeechCompare(_lastBotQuestion);
     final compareText = botSub.isNotEmpty ? botSub : botQ;
 
     if (compareText.isNotEmpty) {

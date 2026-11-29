@@ -3933,8 +3933,8 @@ export default function StudentWebApp() {
   // Helper: Detect if recognized microphone audio is actually an acoustic echo of the Coach's own voice
   const isAcousticEchoOfBot = (spoken: string): boolean => {
     if (isBotSpeakingRef.current || isVoicePreparingRef.current) return true;
-    const cleanSpoken = spoken.toLowerCase().replace(/[^\w\s]/g, "").replace(/\s+/g, " ").trim();
-    const cleanBot = (lastBotSpokenTextRef.current || "").toLowerCase().replace(/[^\w\s]/g, "").replace(/\s+/g, " ").trim();
+    const cleanSpoken = spoken.toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "").replace(/\s+/g, " ").trim();
+    const cleanBot = (lastBotSpokenTextRef.current || "").toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "").replace(/\s+/g, " ").trim();
     if (!cleanSpoken || !cleanBot) return false;
 
     const msSinceBotFinished = Date.now() - lastBotFinishTimeRef.current;
@@ -3950,7 +3950,7 @@ export default function StudentWebApp() {
     }
 
     // Check if the student is intentionally repeating a target drill phrase after the coach finished speaking
-    const cleanTarget = (targetPhraseToRepeat || "").toLowerCase().replace(/[^\w\s]/g, "").replace(/\s+/g, " ").trim();
+    const cleanTarget = (targetPhraseToRepeat || "").toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "").replace(/\s+/g, " ").trim();
     if (cleanTarget && msSinceBotFinished >= 900 && (cleanSpoken.includes(cleanTarget) || cleanTarget.includes(cleanSpoken))) {
       return false;
     }
@@ -4130,7 +4130,7 @@ export default function StudentWebApp() {
           const phraseToSubmit = combinedFinal || (liveWords.length >= 3 ? liveWords : "");
           if (phraseToSubmit) {
             if (speechDebounceTimerRef.current) clearTimeout(speechDebounceTimerRef.current);
-            const wordsForPause = phraseToSubmit.toLowerCase().replace(/[^\w\s]/g, "").split(/\s+/).filter(Boolean);
+            const wordsForPause = phraseToSubmit.toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "").split(/\s+/).filter(Boolean);
             const lastWord = wordsForPause[wordsForPause.length - 1] || "";
             const trailingConnectors = new Set([
               "like", "to", "the", "a", "an", "is", "are", "was", "were", "am", "be",
@@ -4386,8 +4386,8 @@ export default function StudentWebApp() {
 
   // 10. Repeat Match Helper
   const checkRepetitionMatch = (spoken: string, target: string) => {
-    const cleanSpoken = spoken.toLowerCase().replace(/[^\w\s]/g, "").trim();
-    const cleanTarget = target.toLowerCase().replace(/[^\w\s]/g, "").trim();
+    const cleanSpoken = spoken.toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "").trim();
+    const cleanTarget = target.toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "").trim();
 
     if (!cleanSpoken || !cleanTarget) return false;
     if (

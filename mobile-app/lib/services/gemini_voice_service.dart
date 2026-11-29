@@ -425,11 +425,11 @@ TASK:
           model: 'gemini-3.5-flash',
           generationConfig: GenerationConfig(
             temperature: 0.85,
-            maxOutputTokens: 120,
+            maxOutputTokens: 260,
           ),
         );
         final aiResponse = await aiModel.generateContent([Content.text(prompt)])
-            .timeout(const Duration(milliseconds: 2000));
+            .timeout(const Duration(milliseconds: 2800));
         final text = aiResponse.text?.trim();
         if (text != null && text.isNotEmpty) {
           debugPrint('Dynamic Opening Generated via Firebase AI Logic: $text');
@@ -472,7 +472,7 @@ TASK:
                     'thinkingBudget': 0,
                   },
                   'temperature': 0.85,
-                  'maxOutputTokens': 120,
+                  'maxOutputTokens': 260,
                 }
               }),
             )
@@ -603,6 +603,9 @@ Reply ONLY with valid JSON:
       );
     }
 
+    final nativeBundle = LanguagePack20.resolve(targetLanguage);
+    final String fallbackNativeReply = nativeBundle.errorFallback;
+
     // RULE 2A: NATIVE ANDROID FIREBASE AI LOGIC HYBRID SDK (InferenceMode.PREFER_ON_DEVICE + Nano 4 PREVIEW)
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       final nativeRes = await _invokeAndroidNativeHybrid(
@@ -611,29 +614,40 @@ Reply ONLY with valid JSON:
         mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
         modelOption: 'PREVIEW',
         expectJson: true,
-        timeout: const Duration(milliseconds: 6500),
+        timeout: const Duration(milliseconds: 7000),
       );
       if (nativeRes != null) {
         try {
           final parsed = _extractJsonObject(nativeRes['text']!);
           final bool isLocal = nativeRes['inferenceSource'] == 'ON_DEVICE';
+          final rawReply = (parsed['spokenReply'] ?? '').toString().trim();
           debugPrint(
             'Android Firebase AI Hybrid completed (${nativeRes['inferenceSource']} | ${nativeRes['modelOption']}) in ${stopwatch.elapsedMilliseconds}ms',
           );
-          return GrammarCorrection(
-            hasCorrection: parsed['hasCorrection'] ?? false,
-            original: parsed['original'] ?? '',
-            correction: parsed['correction'] ?? '',
-            explanation: parsed['explanation'] ?? '',
-            spokenReply: parsed['spokenReply'] ?? 'Great! Tell me more.',
-            targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
-            nextQuestion: parsed['nextQuestion'] ?? '',
-            modelUsed: isLocal
-                ? 'Firebase AI Hybrid (On-Device Gemini Nano 4 Preview)'
-                : 'Firebase AI Hybrid (Cloud Gemini 3.5 Flash)',
-            engineUsed: isLocal ? 'ON_DEVICE_NANO' : 'CLOUD_GEMINI_2.5_FLASH',
-            latencyMs: stopwatch.elapsedMilliseconds,
-            isOfflineFallback: false,
+          return _applyHybridQualityAndScenarioGuard(
+            result: GrammarCorrection(
+              hasCorrection: parsed['hasCorrection'] ?? false,
+              original: parsed['original'] ?? '',
+              correction: parsed['correction'] ?? '',
+              explanation: parsed['explanation'] ?? '',
+              spokenReply: rawReply.isNotEmpty ? rawReply : fallbackNativeReply,
+              targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
+              nextQuestion: parsed['nextQuestion'] ?? '',
+              modelUsed: isLocal
+                  ? 'Firebase AI Hybrid (On-Device Gemini Nano 4 Preview)'
+                  : 'Firebase AI Hybrid (Cloud Gemini 3.5 Flash)',
+              engineUsed: isLocal ? 'ON_DEVICE_NANO' : 'CLOUD_GEMINI_2.5_FLASH',
+              latencyMs: stopwatch.elapsedMilliseconds,
+              isOfflineFallback: false,
+            ),
+            userSpeech: userSpeech,
+            targetLanguage: targetLanguage,
+            scenarioContext: scenarioContext,
+            topicTitle: topicTitle,
+            category: category,
+            subCategory: subCategory,
+            starterQuestions: starterQuestions,
+            conversationHistory: conversationHistory,
           );
         } catch (parseErr) {
           debugPrint('Android Firebase AI Hybrid JSON parse fallback: $parseErr');
@@ -657,6 +671,7 @@ Reply ONLY with valid JSON:
         final text = aiResponse.text?.trim();
         if (text != null && text.isNotEmpty) {
           final parsed = _extractJsonObject(text);
+          final rawReply = (parsed['spokenReply'] ?? '').toString().trim();
           debugPrint('Firebase AI Logic inference completed in ${stopwatch.elapsedMilliseconds}ms');
           return _applyHybridQualityAndScenarioGuard(
             result: GrammarCorrection(
@@ -664,7 +679,7 @@ Reply ONLY with valid JSON:
               original: parsed['original'] ?? '',
               correction: parsed['correction'] ?? '',
               explanation: parsed['explanation'] ?? '',
-              spokenReply: parsed['spokenReply'] ?? 'Great! Tell me more.',
+              spokenReply: rawReply.isNotEmpty ? rawReply : fallbackNativeReply,
               targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
               nextQuestion: parsed['nextQuestion'] ?? '',
               modelUsed: 'Firebase AI Logic (Gemini 3.5 Flash Lite)',
@@ -727,11 +742,11 @@ Reply ONLY with valid JSON:
                         'thinkingBudget': 0,
                       },
                       'temperature': 0.7,
-                      'maxOutputTokens': 250,
+                      'maxOutputTokens': 700,
                     }
                   }),
                 )
-                .timeout(const Duration(milliseconds: 6000));
+                .timeout(const Duration(milliseconds: 6500));
 
             debugPrint('Gemini [$modelName] Status: ${response.statusCode}');
 
@@ -740,20 +755,31 @@ Reply ONLY with valid JSON:
               final body = jsonDecode(response.body);
               final text = body['candidates'][0]['content']['parts'][0]['text'];
               debugPrint('Gemini Text: $text');
-              final parsed = jsonDecode(text);
+              final parsed = _extractJsonObject(text);
+              final rawReply = (parsed['spokenReply'] ?? '').toString().trim();
 
-              return GrammarCorrection(
-                hasCorrection: parsed['hasCorrection'] ?? false,
-                original: parsed['original'] ?? '',
-                correction: parsed['correction'] ?? '',
-                explanation: parsed['explanation'] ?? '',
-                spokenReply: parsed['spokenReply'] ?? 'Great! Tell me more.',
-                targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
-                nextQuestion: parsed['nextQuestion'] ?? 'What would you like to talk about next?',
-                modelUsed: 'Direct Gemini Fallback ($modelName)',
-                engineUsed: 'DIRECT_GEMINI_FALLBACK',
-                latencyMs: stopwatch.elapsedMilliseconds,
-                isOfflineFallback: false,
+              return _applyHybridQualityAndScenarioGuard(
+                result: GrammarCorrection(
+                  hasCorrection: parsed['hasCorrection'] ?? false,
+                  original: parsed['original'] ?? '',
+                  correction: parsed['correction'] ?? '',
+                  explanation: parsed['explanation'] ?? '',
+                  spokenReply: rawReply.isNotEmpty ? rawReply : fallbackNativeReply,
+                  targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
+                  nextQuestion: parsed['nextQuestion'] ?? nativeBundle.defaultFollowUpQuestion,
+                  modelUsed: 'Direct Gemini Fallback ($modelName)',
+                  engineUsed: 'DIRECT_GEMINI_FALLBACK',
+                  latencyMs: stopwatch.elapsedMilliseconds,
+                  isOfflineFallback: false,
+                ),
+                userSpeech: userSpeech,
+                targetLanguage: targetLanguage,
+                scenarioContext: scenarioContext,
+                topicTitle: topicTitle,
+                category: category,
+                subCategory: subCategory,
+                starterQuestions: starterQuestions,
+                conversationHistory: conversationHistory,
               );
             }
 
