@@ -3302,9 +3302,10 @@ export default function StudentWebApp() {
     ];
 
     try {
-      const [usersResult, sessionsResult] = await Promise.allSettled([
+      const [usersResult, sessionsResult, leaderboardResult] = await Promise.allSettled([
         getDocs(collection(db, COLLECTIONS.USERS)),
-        getDocs(query(collection(db, COLLECTIONS.SESSIONS), limit(400)))
+        getDocs(query(collection(db, COLLECTIONS.SESSIONS), limit(400))),
+        getDocs(collection(db, "lang_leaderboard"))
       ]);
 
       const nowMs = Date.now();
@@ -3437,6 +3438,50 @@ export default function StudentWebApp() {
         });
       }
 
+      let gotLeaderboardCollection = false;
+      if (leaderboardResult.status === "fulfilled" && leaderboardResult.value.size > 0) {
+        gotLeaderboardCollection = true;
+        leaderboardResult.value.forEach((lbSnap) => {
+          const lb = lbSnap.data() as any;
+          const uid = String(lb.userId || lbSnap.id || "").trim();
+          if (!uid || uid === "guest-user" || uid === "anonymous") return;
+          const lbMins = Math.max(0, Number(lb.totalMinutes) || 0);
+          const lbWeeklyMins = Math.max(0, Number(lb.weeklyMinutes) || lbMins);
+          const lbTotalSec = Math.max(lbMins * 60, Number(lb.totalSpokenSeconds) || 0);
+          const lbCalls = Math.max(0, Number(lb.callsCount) || 0);
+          const lbAvgScore = Math.max(0, Number(lb.averageScore) || 82);
+          const lbStreak = Math.max(1, Number(lb.streak) || 1);
+          const rawPhoto = String(lb.photoUrl || "");
+          const safePhoto = rawPhoto && !rawPhoto.includes("dicebear.com") ? rawPhoto : "";
+
+          if (!buckets.has(uid)) {
+            buckets.set(uid, {
+              uid,
+              name: String(lb.displayName || "SpeakFlow Learner").trim(),
+              email: "",
+              photoUrl: safePhoto,
+              totalSeconds: lbTotalSec,
+              weeklySeconds: lbWeeklyMins * 60,
+              last24hSeconds: 0,
+              callsCount: lbCalls,
+              last24hCallsCount: 0,
+              scoreSum: lbCalls > 0 ? lbAvgScore * lbCalls : lbAvgScore,
+              xpSum: Math.max(0, Number(lb.xp) || 0),
+              streak: lbStreak,
+              activeDates: new Set<string>(),
+              isRealFirestoreUser: true
+            });
+          } else {
+            const b = buckets.get(uid)!;
+            if (lbTotalSec > b.totalSeconds) b.totalSeconds = lbTotalSec;
+            if (lbWeeklyMins * 60 > b.weeklySeconds) b.weeklySeconds = lbWeeklyMins * 60;
+            if (lbStreak > b.streak) b.streak = lbStreak;
+            if (!b.photoUrl && safePhoto) b.photoUrl = safePhoto;
+            if (!b.name && lb.displayName) b.name = String(lb.displayName).trim();
+          }
+        });
+      }
+
       const rows: LeaderboardUserRow[] = Array.from(buckets.values()).map((b, idx) => {
         const avgFluency =
           b.callsCount > 0 ? Math.round(b.scoreSum / b.callsCount) : b.scoreSum > 0 ? Math.round(b.scoreSum) : 0;
@@ -3480,12 +3525,37 @@ export default function StudentWebApp() {
       });
 
       setFirestoreCohortRows(rows);
-      if (gotUsersCollection && rows.length > 0) {
+      if ((gotUsersCollection || gotLeaderboardCollection) && rows.length > 0) {
         setLeaderboardSourceStatus("firebase_live");
       } else if (rows.length > 0) {
         setLeaderboardSourceStatus("owner_only");
       } else {
         setLeaderboardSourceStatus("local_fallback");
+      }
+
+      // Sync signed-in user's own public-safe summary to lang_leaderboard so Mobile & Web stay live
+      if (activeUid && activeUid !== "demo-jury") {
+        const me = rows.find((r) => r.uid === activeUid);
+        if (me) {
+          setDoc(
+            doc(db, "lang_leaderboard", activeUid),
+            {
+              userId: activeUid,
+              displayName: me.name || "SpeakFlow Learner",
+              photoUrl: me.photoUrl || "",
+              totalMinutes: Math.max(0, Math.round(me.totalSeconds / 60)),
+              weeklyMinutes: Math.max(0, Math.round(me.weeklySeconds / 60)),
+              totalSpokenSeconds: me.totalSeconds,
+              averageScore: me.fluency || 82,
+              callsCount: me.callsCount || 0,
+              streak: me.streak || 1,
+              targetLanguage: selectedLanguage && selectedLanguage !== "All" ? selectedLanguage : "English",
+              xp: me.xp || 0,
+              updatedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          ).catch(() => {});
+        }
       }
     } catch (err) {
       console.warn("Could not load global Firebase cohort:", err);
@@ -9836,62 +9906,6 @@ export default function StudentWebApp() {
                                 : "bg-[#090E1A] border-slate-800 hover:border-cyan-500/50"
                             }`}
                           >
-                            {/* Large Studio Portrait Header */}
-                            <div className="relative h-44 w-full overflow-hidden bg-slate-900 keep-dark-hero">
-                              <img
-                                src={coach.avatar}
-                                alt={coach.name}
-                                className="w-full h-full object-cover object-[50%_20%] group-hover:scale-105 transition-transform duration-500"
-                              />
-                              <div className="absolute inset-0 bg-gradient-to-t from-[#090E1A] via-[#090E1A]/35 to-transparent" />
-
-                              {/* Top Status Badges */}
-                              <div className="absolute top-3 inset-x-3 flex items-center justify-between">
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/75 backdrop-blur-md border border-emerald-400/35 text-[9.5px] font-black text-emerald-300">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                  LIVE VIDEO READY
-                                </span>
-                                {isSelected && (
-                                  <span className="px-2.5 py-1 rounded-full bg-cyan-400 text-slate-950 text-[9.5px] font-black shadow-lg">
-                                    Active Coach
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* Bottom Name & Accent Overlay */}
-                              <div className="absolute bottom-3 inset-x-4">
-                                <h4 className="text-base font-black text-white leading-tight drop-shadow">
-                                  {coach.name}
-                                </h4>
-                                <span className="text-[11px] font-bold text-cyan-300 block truncate">
-                                  {coach.accent}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Bio + Audio Preview + Instant Studio Launch */}
-                            <div className="p-4 pt-2 space-y-3 flex-1 flex flex-col justify-between">
-                              <p className="text-xs text-slate-300/90 leading-relaxed line-clamp-2">
-                                {coach.tagline}
-                              </p>
-
-                              <div className="flex items-center gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={(e) => handlePreviewCoachVoice(e, coach)}
-                                  className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all ${
-                                    isPreviewing
-                                      ? "bg-emerald-400 text-slate-950 border-emerald-300"
-                                      : "bg-slate-900/90 text-slate-200 border-slate-700 hover:border-cyan-400/50 hover:text-white"
-                                  }`}
-                                >
-                                  <Volume2 className="w-3.5 h-3.5" />
-                                  <span>{isPreviewing ? "Playing..." : "Voice"}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
                             {/* Large Studio Portrait Header */}
                             <div className="relative h-44 w-full overflow-hidden bg-slate-900 keep-dark-hero">
                               <img

@@ -4202,20 +4202,38 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 14),
 
-                  // Stream sessions & users to compute Leaderboard
+                  // Stream public-safe lang_leaderboard, owner's own sessions, plus admin global collections
                   StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance.collection('lang_sessions').limit(200).snapshots(),
-                    builder: (context, sessSnap) {
+                    stream: FirebaseFirestore.instance.collection('lang_leaderboard').snapshots(),
+                    builder: (context, leaderboardSnap) {
                       return StreamBuilder<QuerySnapshot>(
-                        stream: FirebaseFirestore.instance.collection('lang_users').snapshots(),
-                        builder: (context, usersSnap) {
-                          final List<_StudentRankData> ranks = _calculateRanks(sessSnap, usersSnap);
+                        stream: user != null
+                            ? FirebaseFirestore.instance
+                                .collection('lang_sessions')
+                                .where('userId', isEqualTo: user.uid)
+                                .snapshots()
+                            : const Stream.empty(),
+                        builder: (context, ownSessSnap) {
+                          return StreamBuilder<QuerySnapshot>(
+                            stream: FirebaseFirestore.instance.collection('lang_sessions').limit(200).snapshots(),
+                            builder: (context, sessSnap) {
+                              return StreamBuilder<QuerySnapshot>(
+                                stream: FirebaseFirestore.instance.collection('lang_users').snapshots(),
+                                builder: (context, usersSnap) {
+                                  final List<_StudentRankData> ranks = _calculateRanks(
+                                    sessSnap,
+                                    usersSnap,
+                                    leaderboardSnap: leaderboardSnap,
+                                    ownSessSnap: ownSessSnap,
+                                    currentUser: user,
+                                    currentUserData: userData,
+                                  );
 
-                          if (ranks.isEmpty) {
-                            return _buildEmptyLeaderboardState();
-                          }
+                                  if (ranks.isEmpty) {
+                                    return _buildEmptyLeaderboardState();
+                                  }
 
-                          return Column(
+                                  return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               // Top 3 Podium
@@ -4312,14 +4330,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
                               const SizedBox(height: 22),
 
-                              // Season 1 Fluency Trophies Showcase
-                              _buildFluencyMilestonesSection(weeklyMins),
-                            ],
+                                          // Season 1 Fluency Trophies Showcase
+                                          _buildFluencyMilestonesSection(weeklyMins),
+                                        ],
+                                      );
+                                    },
+                                  );
+                                },
+                              );
+                            },
                           );
                         },
-                      );
-                    },
-                  ),
+                      ),
                 ],
               ),
             ),
@@ -4339,30 +4361,107 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<_StudentRankData> _calculateRanks(
     AsyncSnapshot<QuerySnapshot> sessSnap,
-    AsyncSnapshot<QuerySnapshot> usersSnap,
-  ) {
+    AsyncSnapshot<QuerySnapshot> usersSnap, {
+    AsyncSnapshot<QuerySnapshot>? leaderboardSnap,
+    AsyncSnapshot<QuerySnapshot>? ownSessSnap,
+    User? currentUser,
+    Map<dynamic, dynamic>? currentUserData,
+  }) {
     final Map<String, _UserAgg> agg = {};
+    final Map<String, String> photoMap = {};
 
-    if (sessSnap.hasData) {
+    // 1. Ingest public-safe lang_leaderboard docs (works for ALL learners once rules allow read)
+    if (leaderboardSnap != null && leaderboardSnap.hasData) {
+      for (final doc in leaderboardSnap.data!.docs) {
+        final data = doc.data() as Map<String, dynamic>;
+        final uid = (data['userId']?.toString() ?? doc.id).trim();
+        if (uid.isEmpty) continue;
+        final mins = (data['totalMinutes'] as num?)?.toInt() ?? 0;
+        final weekly = (data['weeklyMinutes'] as num?)?.toInt() ?? mins;
+        final totalSec = (data['totalSpokenSeconds'] as num?)?.toInt() ?? (mins * 60);
+        final avgScore = (data['averageScore'] as num?)?.toInt() ?? 80;
+        final calls = (data['callsCount'] as num?)?.toInt() ?? 0;
+        final streak = (data['streak'] as num?)?.toInt() ?? 1;
+        final name = data['displayName']?.toString() ?? 'SpeakFlow Learner';
+        final photo = data['photoUrl']?.toString();
+        if (photo != null && photo.isNotEmpty && !photo.contains('dicebear.com')) {
+          photoMap[uid] = photo;
+        }
+        agg[uid] = _UserAgg(
+          name: name,
+          email: '',
+          totalSeconds: totalSec > (mins * 60) ? totalSec : (mins * 60),
+          totalScore: calls > 0 ? (avgScore * calls) : avgScore,
+          callsCount: calls,
+          weeklyMinutes: weekly,
+          streak: streak,
+          targetLanguage: data['targetLanguage']?.toString(),
+          countryCode: data['countryCode']?.toString().toLowerCase(),
+        );
+      }
+    }
+
+    // 2. If global lang_sessions / lang_users are readable (e.g. Admin), overlay exact real-time docs
+    if (sessSnap.hasData && sessSnap.data!.docs.isNotEmpty) {
+      final Map<String, _UserAgg> rawSessAgg = {};
       for (final doc in sessSnap.data!.docs) {
         final data = doc.data() as Map<String, dynamic>;
-        final uid = data['userId']?.toString() ?? 'guest';
+        final uid = data['userId']?.toString().trim() ?? '';
+        if (uid.isEmpty || uid == 'guest' || uid == 'guest-user' || uid == 'anonymous') continue;
         final dur = (data['durationSeconds'] as num?)?.toInt() ?? 0;
-        final score = (data['score'] as num?)?.toInt() ?? 80;
+        final score = (data['score'] as num?)?.toInt() ?? (data['fluencyScore'] as num?)?.toInt() ?? 80;
         final name = data['userName']?.toString() ?? 'Student';
         final email = data['userEmail']?.toString() ?? '';
         final lang = data['language']?.toString() ?? data['targetLanguage']?.toString();
-
-        if (!agg.containsKey(uid)) {
-          agg[uid] = _UserAgg(name: name, email: email, targetLanguage: lang);
-        }
-        agg[uid]!.totalSeconds += dur;
-        agg[uid]!.totalScore += score;
-        agg[uid]!.callsCount += 1;
-        if (lang != null && lang.isNotEmpty) {
-          agg[uid]!.targetLanguage = lang;
-        }
+        rawSessAgg.putIfAbsent(uid, () => _UserAgg(name: name, email: email, targetLanguage: lang));
+        rawSessAgg[uid]!.totalSeconds += dur;
+        rawSessAgg[uid]!.totalScore += score;
+        rawSessAgg[uid]!.callsCount += 1;
+        if (lang != null && lang.isNotEmpty) rawSessAgg[uid]!.targetLanguage = lang;
       }
+      rawSessAgg.forEach((uid, r) {
+        if (!agg.containsKey(uid)) {
+          agg[uid] = r;
+        } else {
+          if (r.totalSeconds > agg[uid]!.totalSeconds) agg[uid]!.totalSeconds = r.totalSeconds;
+          if (r.callsCount >= agg[uid]!.callsCount && r.callsCount > 0) {
+            agg[uid]!.totalScore = r.totalScore;
+            agg[uid]!.callsCount = r.callsCount;
+          }
+          if (r.name.isNotEmpty && r.name != 'Student') agg[uid]!.name = r.name;
+          if (r.email.isNotEmpty) agg[uid]!.email = r.email;
+          if (r.targetLanguage != null && r.targetLanguage!.isNotEmpty) agg[uid]!.targetLanguage = r.targetLanguage;
+        }
+      });
+    } else if (ownSessSnap != null && ownSessSnap.hasData) {
+      // Non-admin learner: at minimum ingest own verified sessions if not already tallied
+      final ownMap = <String, _UserAgg>{};
+      for (final doc in ownSessSnap.data!.docs) {
+        final data = doc.data() as Map<String, dynamic>;
+        final uid = data['userId']?.toString().trim() ?? '';
+        if (uid.isEmpty) continue;
+        final dur = (data['durationSeconds'] as num?)?.toInt() ?? 0;
+        final score = (data['score'] as num?)?.toInt() ?? (data['fluencyScore'] as num?)?.toInt() ?? 80;
+        final name = data['userName']?.toString() ?? 'Student';
+        final email = data['userEmail']?.toString() ?? '';
+        final lang = data['language']?.toString() ?? data['targetLanguage']?.toString();
+        ownMap.putIfAbsent(uid, () => _UserAgg(name: name, email: email, targetLanguage: lang));
+        ownMap[uid]!.totalSeconds += dur;
+        ownMap[uid]!.totalScore += score;
+        ownMap[uid]!.callsCount += 1;
+        if (lang != null && lang.isNotEmpty) ownMap[uid]!.targetLanguage = lang;
+      }
+      ownMap.forEach((uid, r) {
+        if (!agg.containsKey(uid)) {
+          agg[uid] = r;
+        } else {
+          if (r.totalSeconds > agg[uid]!.totalSeconds) agg[uid]!.totalSeconds = r.totalSeconds;
+          if (r.callsCount >= agg[uid]!.callsCount && r.callsCount > 0) {
+            agg[uid]!.totalScore = r.totalScore;
+            agg[uid]!.callsCount = r.callsCount;
+          }
+        }
+      });
     }
 
     final Map<String, Map<String, dynamic>> userDocs = {};
@@ -4371,18 +4470,27 @@ class _HomeScreenState extends State<HomeScreen> {
         userDocs[doc.id] = doc.data() as Map<String, dynamic>;
       }
     }
+    if (currentUser != null && currentUserData != null && currentUserData.isNotEmpty) {
+      userDocs[currentUser.uid] = Map<String, dynamic>.from(currentUserData);
+    }
 
     userDocs.forEach((uid, uData) {
       if (!agg.containsKey(uid)) {
         agg[uid] = _UserAgg(
-          name: uData['displayName'] ?? uData['name'] ?? (uData['email']?.toString().split('@').first ?? 'Student Speaker'),
-          email: uData['email'] ?? '',
+          name: uData['displayName']?.toString() ?? uData['name']?.toString() ?? (uData['email']?.toString().split('@').first ?? 'SpeakFlow Learner'),
+          email: uData['email']?.toString() ?? '',
         );
       }
-      agg[uid]!.weeklyMinutes = (uData['weeklyMinutes'] as num?)?.toInt() ?? 0;
-      agg[uid]!.streak = (uData['streak'] as num?)?.toInt() ?? 1;
-      if (uData['displayName'] != null && uData['displayName'].toString().isNotEmpty) {
-        agg[uid]!.name = uData['displayName'];
+      final docWeekly = (uData['weeklyMinutes'] as num?)?.toInt() ?? 0;
+      final docTotalSec = (uData['totalSpokenSeconds'] as num?)?.toInt() ?? 0;
+      if (docWeekly > agg[uid]!.weeklyMinutes) agg[uid]!.weeklyMinutes = docWeekly;
+      if (docTotalSec > agg[uid]!.totalSeconds) agg[uid]!.totalSeconds = docTotalSec;
+      final docStreak = (uData['streak'] as num?)?.toInt() ?? ((uData['activeDates'] is List) ? (uData['activeDates'] as List).length : 1);
+      if (docStreak > agg[uid]!.streak) agg[uid]!.streak = docStreak;
+      if (uData['displayName'] != null && uData['displayName'].toString().trim().isNotEmpty) {
+        agg[uid]!.name = uData['displayName'].toString().trim();
+      } else if (uData['name'] != null && uData['name'].toString().trim().isNotEmpty) {
+        agg[uid]!.name = uData['name'].toString().trim();
       }
       if (uData['targetLanguage'] != null && uData['targetLanguage'].toString().isNotEmpty) {
         agg[uid]!.targetLanguage = uData['targetLanguage'].toString();
@@ -4390,7 +4498,24 @@ class _HomeScreenState extends State<HomeScreen> {
       if (uData['country'] != null && uData['country'].toString().isNotEmpty) {
         agg[uid]!.countryCode = uData['country'].toString().toLowerCase();
       }
+      final rawPhoto = (uData['photoUrl'] as String?) ?? (uData['avatar'] as String?);
+      if (rawPhoto != null && rawPhoto.isNotEmpty && !rawPhoto.contains('dicebear.com')) {
+        photoMap[uid] = rawPhoto;
+      }
     });
+
+    // Always include current signed-in user even if new account with minimal stats
+    if (currentUser != null && !agg.containsKey(currentUser.uid)) {
+      agg[currentUser.uid] = _UserAgg(
+        name: currentUser.displayName?.trim().isNotEmpty == true
+            ? currentUser.displayName!.trim()
+            : (currentUser.email?.split('@').first ?? 'You'),
+        email: currentUser.email ?? '',
+        weeklyMinutes: (currentUserData?['weeklyMinutes'] as num?)?.toInt() ?? 0,
+        streak: (currentUserData?['streak'] as num?)?.toInt() ?? 1,
+        targetLanguage: _userTargetLanguage ?? 'English',
+      );
+    }
 
     final List<_StudentRankData> communityPool = [
       _StudentRankData(userId: 'u1', name: 'Kasun Perera', email: 'kasun@gmail.com', totalMinutes: 65, averageScore: 94, callsCount: 8, streak: 5, targetLanguage: 'English', countryCode: 'lk'),
@@ -4419,11 +4544,12 @@ class _HomeScreenState extends State<HomeScreen> {
       return communityPool;
     }
 
-    final list = agg.entries.map((e) {
+    final realList = agg.entries.map((e) {
       final uData = userDocs[e.key] ?? {};
-      final totalMins = (e.value.totalSeconds ~/ 60) > 0 ? (e.value.totalSeconds ~/ 60) : e.value.weeklyMinutes;
-      final avgScore = e.value.callsCount > 0 ? (e.value.totalScore ~/ e.value.callsCount) : ((uData['lastScore'] as num?)?.toInt() ?? 85);
-      final photo = (uData['photoUrl'] as String?) ?? (uData['avatar'] as String?);
+      final secMins = e.value.totalSeconds ~/ 60;
+      final totalMins = secMins > e.value.weeklyMinutes ? secMins : e.value.weeklyMinutes;
+      final avgScore = e.value.callsCount > 0 ? (e.value.totalScore ~/ e.value.callsCount) : ((uData['lastScore'] as num?)?.toInt() ?? 82);
+      final photo = photoMap[e.key] ?? (uData['photoUrl'] as String?) ?? (uData['avatar'] as String?);
 
       final studentTargetLang = e.value.targetLanguage ??
           (uData['targetLanguage']?.toString()) ??
@@ -4438,15 +4564,24 @@ class _HomeScreenState extends State<HomeScreen> {
         name: e.value.name.isNotEmpty ? e.value.name : 'Student Speaker',
         email: e.value.email,
         photoUrl: photo,
-        totalMinutes: totalMins > 0 ? totalMins : 8,
+        totalMinutes: totalMins,
         averageScore: avgScore,
-        callsCount: e.value.callsCount > 0 ? e.value.callsCount : 1,
-        streak: e.value.streak,
+        callsCount: e.value.callsCount,
+        streak: e.value.streak > 0 ? e.value.streak : 1,
         targetLanguage: studentTargetLang,
         countryCode: studentCountry,
       );
     }).toList();
 
+    // Sort real Firestore learners strictly by real practice stats first
+    realList.sort((a, b) {
+      final scoreA = a.totalMinutes * 10 + a.averageScore;
+      final scoreB = b.totalMinutes * 10 + b.averageScore;
+      return scoreB.compareTo(scoreA);
+    });
+
+    // Only backfill trailing slots below 20 with communityPool so real users always lead the Podium
+    final list = <_StudentRankData>[...realList];
     if (list.length < 20) {
       final existingIds = list.map((e) => e.userId).toSet();
       final existingNames = list.map((e) => e.name.trim().toLowerCase()).toSet();
@@ -4460,12 +4595,6 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       }
     }
-
-    list.sort((a, b) {
-      final scoreA = a.totalMinutes * 10 + a.averageScore;
-      final scoreB = b.totalMinutes * 10 + b.averageScore;
-      return scoreB.compareTo(scoreA);
-    });
 
     return list;
   }

@@ -88,6 +88,13 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // 6. Public-Safe Global Leaderboard Summary (displayName, minutes, score, streak — NO emails, billing, or transcripts)
+    match /lang_leaderboard/{userId} {
+      allow read: if true;
+      allow create, update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
     // Default deny for unmapped root paths (admin only)
     match /{document=**} {
       allow read, write: if isAdmin();

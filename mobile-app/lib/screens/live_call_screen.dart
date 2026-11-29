@@ -1949,16 +1949,40 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
             activeDates.add(today);
           }
 
+          final int newWeekly = curWeekly + minutesUsedThisCall;
+          final int newScore = (scoreData['totalScore'] as num?)?.toInt() ?? 80;
           await userRef.set({
             'dailyMinutesUsed': curDaily + minutesUsedThisCall,
             'lastUsageDate': today,
-            'weeklyMinutes': curWeekly + minutesUsedThisCall,
+            'weeklyMinutes': newWeekly,
             'totalSpokenSeconds': totalSec,
             'activeDates': activeDates,
-            'lastScore': scoreData['totalScore'],
+            'lastScore': newScore,
             'streak': activeDates.length,
             'updatedAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
+
+          // Sync public-safe summary to lang_leaderboard so real learners appear live on Targets Podium
+          try {
+            final int totalMins = (totalSec ~/ 60) > newWeekly ? (totalSec ~/ 60) : newWeekly;
+            final String displayName = (userData['displayName']?.toString().trim().isNotEmpty == true)
+                ? userData['displayName'].toString().trim()
+                : (user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'SpeakFlow Learner');
+            await _firestore.collection('lang_leaderboard').doc(user.uid).set({
+              'userId': user.uid,
+              'displayName': displayName,
+              'photoUrl': userData['photoUrl'] ?? userData['avatar'] ?? user.photoURL ?? '',
+              'totalMinutes': totalMins > 0 ? totalMins : 1,
+              'weeklyMinutes': newWeekly,
+              'totalSpokenSeconds': totalSec,
+              'averageScore': newScore,
+              'callsCount': FieldValue.increment(1),
+              'streak': activeDates.length,
+              'targetLanguage': userData['targetLanguage'] ?? widget.topic.language,
+              'countryCode': (userData['country']?.toString().toLowerCase()) ?? 'lk',
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          } catch (_) {}
         }
       }
     } catch (e) {

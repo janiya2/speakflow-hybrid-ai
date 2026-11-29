@@ -111,18 +111,20 @@ export default function TargetsPage() {
       }
       setTargets(targetList);
 
-      // 2. Fetch Sessions for Leaderboard calculation
-      const sessionsSnap = await getDocs(
-        query(collection(db, COLLECTIONS.SESSIONS), orderBy("timestamp", "desc"), limit(200))
-      );
+      // 2. Fetch Sessions & Users for complete Leaderboard calculation (supports both createdAt & timestamp)
+      const [sessionsSnap, usersSnap] = await Promise.all([
+        getDocs(query(collection(db, COLLECTIONS.SESSIONS), limit(400))),
+        getDocs(collection(db, COLLECTIONS.USERS)),
+      ]);
 
-      const userStatsMap: Record<string, { name: string; email: string; totalSec: number; totalScore: number; count: number }> = {};
+      const userStatsMap: Record<string, { name: string; email: string; totalSec: number; totalScore: number; count: number; lang: string }> = {};
 
       sessionsSnap.forEach((d) => {
         const data = d.data();
-        const uid = data.userId || "anonymous";
+        const uid = String(data.userId || "").trim();
+        if (!uid || uid === "guest" || uid === "guest-user" || uid === "anonymous") return;
         const durationSec = Number(data.durationSeconds) || 0;
-        const score = Number(data.score?.totalScore) || Number(data.compositeScore) || 75;
+        const score = Number(data.score?.totalScore ?? data.fluencyScore ?? data.score ?? data.compositeScore) || 80;
 
         if (!userStatsMap[uid]) {
           userStatsMap[uid] = {
@@ -131,31 +133,65 @@ export default function TargetsPage() {
             totalSec: 0,
             totalScore: 0,
             count: 0,
+            lang: data.language || data.targetLanguage || "English",
           };
         }
         userStatsMap[uid].totalSec += durationSec;
         userStatsMap[uid].totalScore += score;
         userStatsMap[uid].count += 1;
+        if (data.language) userStatsMap[uid].lang = data.language;
       });
 
-      // 3. Fetch user accounts to augment names/streaks
-      const usersSnap = await getDocs(collection(db, COLLECTIONS.USERS));
       const userDocMap: Record<string, any> = {};
       usersSnap.forEach((d) => {
         userDocMap[d.id] = d.data();
+        if (!userStatsMap[d.id]) {
+          const ud = d.data();
+          userStatsMap[d.id] = {
+            name: ud.displayName || ud.name || "SpeakFlow Learner",
+            email: ud.email || "",
+            totalSec: Number(ud.totalSpokenSeconds) || 0,
+            totalScore: Number(ud.lastScore) || 82,
+            count: 0,
+            lang: ud.targetLanguage || "English",
+          };
+        }
       });
 
       const ranks: StudentRank[] = Object.keys(userStatsMap).map((uid) => {
         const stat = userStatsMap[uid];
         const userDoc = userDocMap[uid] || {};
+        const docMins = Math.round((Number(userDoc.totalSpokenSeconds) || 0) / 60);
+        const sessMins = Math.round(stat.totalSec / 60);
+        const weeklyMins = Number(userDoc.weeklyMinutes) || 0;
+        const totalMinutes = Math.max(docMins, sessMins, weeklyMins);
+        const averageScore = stat.count > 0 ? Math.round(stat.totalScore / stat.count) : (Number(userDoc.lastScore) || 82);
+        const streak = Math.max(Array.isArray(userDoc.activeDates) ? userDoc.activeDates.length : 0, Number(userDoc.streak) || 1);
+
+        // Background sync public-safe summary into lang_leaderboard
+        setDoc(doc(db, "lang_leaderboard", uid), {
+          userId: uid,
+          displayName: userDoc.displayName || userDoc.name || stat.name || "SpeakFlow Learner",
+          photoUrl: userDoc.photoUrl || userDoc.avatar || "",
+          totalMinutes,
+          weeklyMinutes: Math.max(weeklyMins, sessMins),
+          totalSpokenSeconds: Math.max(stat.totalSec, Number(userDoc.totalSpokenSeconds) || 0),
+          averageScore,
+          callsCount: stat.count,
+          streak,
+          targetLanguage: userDoc.targetLanguage || stat.lang || "English",
+          countryCode: (userDoc.country || "lk").toLowerCase(),
+          updatedAt: serverTimestamp(),
+        }, { merge: true }).catch(() => {});
+
         return {
           userId: uid,
-          userName: userDoc.displayName || stat.name || "Student Speaker",
+          userName: userDoc.displayName || userDoc.name || stat.name || "Student Speaker",
           userEmail: userDoc.email || stat.email || "student@speakflow.ai",
-          totalMinutes: Math.round(stat.totalSec / 60),
-          averageScore: Math.round(stat.totalScore / (stat.count || 1)),
+          totalMinutes,
+          averageScore,
           callsCount: stat.count,
-          streak: Number(userDoc.streak) || 1,
+          streak,
         };
       });
 
