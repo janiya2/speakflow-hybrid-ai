@@ -72,7 +72,7 @@ export default function PackagesPage() {
 
   // Google Play Store & APK Download Links (Web App VIP Sync)
   const [playStoreUrl, setPlayStoreUrl] = useState("https://play.google.com/store/apps/details?id=com.innoxpert.speakflow");
-  const [apkDownloadUrl, setApkDownloadUrl] = useState("https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.4/speakflow-ai-v1.0.4.apk");
+  const [apkDownloadUrl, setApkDownloadUrl] = useState("https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.5/speakflow-ai-v1.0.5.apk");
   const [savingAppLinks, setSavingAppLinks] = useState(false);
 
   // Packages list
@@ -875,7 +875,7 @@ export default function PackagesPage() {
                   type="text"
                   value={apkDownloadUrl}
                   onChange={(e) => setApkDownloadUrl(e.target.value)}
-                  placeholder="https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.4/speakflow-ai-v1.0.4.apk"
+                  placeholder="https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.5/speakflow-ai-v1.0.5.apk"
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3.5 py-2.5 text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
                 />
                 <p className="text-[11px] text-slate-500 leading-relaxed">

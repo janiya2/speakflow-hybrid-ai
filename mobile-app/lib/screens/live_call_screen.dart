@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -137,6 +138,9 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   bool _isProcessing = false;
   bool _isMuted = false;
   bool _callEnded = false;
+  bool _isExitingCall = false;
+  bool _isScoreDialogShowing = false;
+  int _speechGenId = 0;
   bool _isWrapUpTriggered = false;
   bool _isSttInitialized = false;
   bool _isConnectingCall = true;
@@ -433,81 +437,88 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     // Ensure active user session (Auto-restore for Judges and Learners)
     if (_auth.currentUser == null) {
       try {
-        await AuthSessionService.restoreOrEnsureSession();
+        await AuthSessionService.restoreOrEnsureSession().timeout(const Duration(milliseconds: 1200));
       } catch (_) {}
     }
 
-    await _geminiService.initConfig();
+    // Background config sync (never block call startup on Firestore latency)
+    unawaited(_geminiService.initConfig().catchError((_) {}));
 
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      try {
-        final engines = await _tts.getEngines;
-        if (engines is List && engines.contains('com.google.android.tts')) {
-          await _tts.setEngine('com.google.android.tts');
+    // Setup TTS + STT + Quota concurrently so Android call connects in ~1-2s instead of stalling sequentially
+    bool hasAvailableTime = true;
+    await Future.wait([
+      () async {
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          try {
+            final engines = await _tts.getEngines.timeout(const Duration(milliseconds: 800));
+            if (engines is List && engines.contains('com.google.android.tts')) {
+              await _tts.setEngine('com.google.android.tts');
+            }
+          } catch (e) {
+            debugPrint('TTS setEngine error: $e');
+          }
         }
-      } catch (e) {
-        debugPrint('TTS setEngine error: $e');
-      }
-    }
-
-    // Setup TTS Voice Language for 6 Supported Languages
-    final langCode = _getTopicLanguageCode();
-    await _setEngineLanguage(langCode);
-
-    await _applyCoachVoice(_coach);
-    await _tts.setVolume(1.0);
-
-    if (!kIsWeb) {
-      try {
-        await _tts.awaitSpeakCompletion(true);
-      } catch (e) {
-        debugPrint('TTS awaitSpeakCompletion error: $e');
-      }
-    }
-
-    // Explicitly request browser microphone permission immediately when call starts
-    if (kIsWeb) {
-      final permStatus = await web_speech.requestMicPermission();
-      if (permStatus == 'not_found') {
-        if (mounted) {
-          setState(() {
+        final langCode = _getTopicLanguageCode();
+        await _setEngineLanguage(langCode);
+        await _applyCoachVoice(_coach);
+        await _tts.setVolume(1.0);
+        if (!kIsWeb) {
+          try {
+            await _tts.awaitSpeakCompletion(true);
+          } catch (e) {
+            debugPrint('TTS awaitSpeakCompletion error: $e');
+          }
+        }
+      }(),
+      () async {
+        if (kIsWeb) {
+          final permStatus = await web_speech.requestMicPermission();
+          if (permStatus == 'not_found') {
+            if (mounted) {
+              setState(() {
+                _hasMicPermission = false;
+                _micStatusNote = 'No microphone detected on PC — check Windows Sound Input & tap Mic';
+              });
+            }
+          } else if (permStatus == 'denied') {
+            if (mounted) {
+              setState(() {
+                _hasMicPermission = false;
+                _micStatusNote = 'Microphone permission blocked — Allow in browser 🔒 icon & tap Mic';
+              });
+            }
+          } else if (permStatus == 'granted') {
+            if (mounted) {
+              setState(() {
+                _hasMicPermission = true;
+                _micStatusNote = '';
+              });
+            }
+          }
+        }
+        try {
+          _isSttInitialized = await _speech.initialize(
+            onStatus: _handleSpeechStatus,
+            onError: _handleSpeechError,
+          );
+          final sttHasPerm = await _speech.hasPermission;
+          if (!kIsWeb) {
+            _hasMicPermission = sttHasPerm;
+          } else if (!sttHasPerm) {
             _hasMicPermission = false;
-            _micStatusNote = 'No microphone detected on PC — check Windows Sound Input & tap Mic';
-          });
+          }
+          debugPrint('Speech STT initialized: $_isSttInitialized, hasPermission: $_hasMicPermission');
+        } catch (e) {
+          debugPrint('STT init exception: $e');
         }
-      } else if (permStatus == 'denied') {
-        if (mounted) {
-          setState(() {
-            _hasMicPermission = false;
-            _micStatusNote = 'Microphone permission blocked — Allow in browser 🔒 icon & tap Mic';
-          });
-        }
-      } else if (permStatus == 'granted') {
-        if (mounted) {
-          setState(() {
-            _hasMicPermission = true;
-            _micStatusNote = '';
-          });
-        }
-      }
-    }
+      }(),
+      () async {
+        hasAvailableTime = await _checkTimeQuota()
+            .timeout(const Duration(milliseconds: 1600), onTimeout: () => true);
+      }(),
+    ]);
 
-    // One-time Speech-to-Text initialization for zero-delay instant mic detection
-    try {
-      _isSttInitialized = await _speech.initialize(
-        onStatus: _handleSpeechStatus,
-        onError: _handleSpeechError,
-      );
-      final sttHasPerm = await _speech.hasPermission;
-      if (!kIsWeb) {
-        _hasMicPermission = sttHasPerm;
-      } else if (!sttHasPerm) {
-        _hasMicPermission = false;
-      }
-      debugPrint('Speech STT initialized: $_isSttInitialized, hasPermission: $_hasMicPermission');
-    } catch (e) {
-      debugPrint('STT init exception: $e');
-    }
+    if (!mounted || _callEnded) return;
 
     _tts.setStartHandler(() {
       _onBotSpeechStarted();
@@ -543,8 +554,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       _onBotSpeechFinished();
     });
 
-    // Check remaining practice time allowance from Firestore
-    final hasAvailableTime = await _checkTimeQuota();
+    // Remaining quota already checked concurrently above
     if (!hasAvailableTime) {
       if (kIsWeb) {
         try { web_speech.stopCallRingtone(); } catch (_) {}
@@ -1150,32 +1160,44 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   }
 
   String _getTtsApiUrl(String text, String language) {
-    // Local / LAN Next.js Edge Neural TTS Endpoint
-    // 10.0.2.2 is Android emulator's loopback to host machine
-    final String host = (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-        ? 'http://10.0.2.2:3001'
-        : 'http://localhost:3001';
-
+    // Physical Android/iOS devices must use the public Vercel Edge Neural TTS endpoint (10.0.2.2 only works on emulator & hangs 35s on phones)
+    final String host = kIsWeb ? 'http://localhost:3001' : 'https://speakflow-hybrid-ai.vercel.app';
     return '$host/api/tts?text=${Uri.encodeComponent(text)}&coach=${Uri.encodeComponent(_coach.id)}&gender=${Uri.encodeComponent(_coach.gender)}&language=${Uri.encodeComponent(language)}';
   }
 
-  Future<bool> _playCloudTts(String text, String language) async {
-    if (_cloudAudioPlayer == null) return false;
+  Future<bool> _playCloudTts(String text, String language, int genId) async {
+    if (_cloudAudioPlayer == null || !mounted || _callEnded || genId != _speechGenId) return false;
 
     final textToPlay = text.trim();
     if (textToPlay.isEmpty) return false;
 
     try {
       final url = _getTtsApiUrl(textToPlay, language);
-      debugPrint('Streaming Edge Neural TTS from: $url');
+      debugPrint('Fetching Edge Neural TTS (2.0s race): $url');
+      // Hard 2.0s HTTP timeout prevents MediaPlayer TCP hang on slow mobile connections
+      final resp = await http.get(Uri.parse(url)).timeout(const Duration(milliseconds: 2000));
+      if (!mounted || _callEnded || genId != _speechGenId) return false;
+      if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) {
+        return false;
+      }
+
       _isUsingCloudAudio = true;
       await _cloudAudioPlayer?.stop();
+      if (!mounted || _callEnded || genId != _speechGenId) {
+        _isUsingCloudAudio = false;
+        return false;
+      }
       final rate = _coach.isFemale ? 1.05 : 0.98;
       await _cloudAudioPlayer?.setPlaybackRate(rate);
-      await _cloudAudioPlayer?.play(UrlSource(url));
+      await _cloudAudioPlayer?.play(BytesSource(resp.bodyBytes));
+      if (!mounted || _callEnded || genId != _speechGenId) {
+        await _cloudAudioPlayer?.stop();
+        _isUsingCloudAudio = false;
+        return false;
+      }
       return true;
     } catch (e) {
-      debugPrint('Cloud Edge Neural TTS playback error: $e');
+      debugPrint('Cloud Edge Neural TTS fast failover (<2s) to local TTS: $e');
       _isUsingCloudAudio = false;
       return false;
     }
@@ -1183,6 +1205,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
   Future<void> _speakText(String text, {String? overrideQuestion, bool isNudge = false}) async {
     if (!mounted || _callEnded) return;
+    final int genId = ++_speechGenId;
     _proactiveNudgeTimer?.cancel();
     if (!isNudge) {
       _nudgeCountForCurrentQuestion = 0;
@@ -1193,6 +1216,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       await _speech.cancel();
       await _speech.stop();
     } catch (_) {}
+
+    if (!mounted || _callEnded || genId != _speechGenId) return;
 
     setState(() {
       _botSubtitle = text;
@@ -1221,9 +1246,9 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       _isUsingCloudAudio = false;
       await _tts.stop();
     } catch (_) {}
-    await Future.delayed(const Duration(milliseconds: 50));
+    await Future.delayed(const Duration(milliseconds: 40));
 
-    if (!mounted || _callEnded) return;
+    if (!mounted || _callEnded || genId != _speechGenId) return;
 
     // 3. Clean language-appropriate text (removes English romanizations, brackets)
     final cleanText = _cleanSpeechTextForLanguage(text, widget.topic.language);
@@ -1247,19 +1272,18 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     }
     final maxSpeechDurationMs = (durationEstMs + 8000).clamp(15000, 45000);
     _speechWatchdogTimer = Timer(Duration(milliseconds: maxSpeechDurationMs), () {
-      if (mounted && _isBotSpeaking && !_callEnded) {
+      if (mounted && _isBotSpeaking && !_callEnded && genId == _speechGenId) {
         debugPrint('TTS Watchdog triggered: unlocking microphone');
         _onBotSpeechFinished();
       }
     });
 
     // 5. Speech Output Strategy: DUAL-TIER HYBRID AUDIO
-    // ONLINE ENGINE: Microsoft Edge Neural Studio Voices (Ultra-Realistic Human Speech, 100% verified Male/Female)
-    // OFFLINE FALLBACK: Device Local TTS when In-Flight / Offline Simulation mode is engaged
     if (!_geminiService.simulateOffline) {
       if (kIsWeb) {
         final langCode = _getTopicLanguageCode();
         try {
+          if (!mounted || _callEnded || genId != _speechGenId) return;
           web_speech.speakWeb(cleanText, langCode, coach: _coach.id, gender: _coach.gender);
           return;
         } catch (e) {
@@ -1267,7 +1291,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
         }
       } else {
         try {
-          final played = await _playCloudTts(cleanText, widget.topic.language);
+          final played = await _playCloudTts(cleanText, widget.topic.language, genId);
           if (played) return;
         } catch (e) {
           debugPrint('Cloud Edge Neural TTS playback attempt error, falling back to local TTS: $e');
@@ -1275,8 +1299,11 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       }
     }
 
+    if (!mounted || _callEnded || genId != _speechGenId) return;
+
     final langCode = _getTopicLanguageCode();
     await _setEngineLanguage(langCode);
+    if (!mounted || _callEnded || genId != _speechGenId) return;
 
     if (kIsWeb) {
       try {
@@ -1296,11 +1323,13 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
         debugPrint('setVoice error: $e');
       }
     }
+    if (!mounted || _callEnded || genId != _speechGenId) return;
 
     final double effectivePitch = _getPlatformPitch(_coach, isNativeMaleVoice: _isNativeMaleVoiceSelected);
     final double effectiveRate = _getPlatformSpeechRate(_coach);
     await _tts.setPitch(effectivePitch);
     await _tts.setSpeechRate(effectiveRate);
+    if (!mounted || _callEnded || genId != _speechGenId) return;
 
     try {
       await _tts.speak(cleanText);
@@ -1308,7 +1337,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       debugPrint('Native TTS speak error: $e');
     }
 
-    if (mounted && _isBotSpeaking) {
+    if (mounted && !_callEnded && genId == _speechGenId && _isBotSpeaking) {
       _onBotSpeechFinished();
     }
   }
@@ -1659,6 +1688,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
         conversationHistory: List<String>.from(_conversationTurnsLog),
       );
 
+      if (!mounted || _callEnded) return;
       if (mounted) {
         if (correction.hasCorrection) {
           final alreadyLogged = _sessionCorrections.any((c) =>
@@ -1727,11 +1757,10 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       }
     } catch (e) {
       debugPrint('Error in utterance handling: $e');
-      if (mounted) {
-        setState(() => _isProcessing = false);
-        final errReply = LanguagePack20.resolve(widget.topic.language).errorFallback;
-        await _speakText(errReply);
-      }
+      if (!mounted || _callEnded) return;
+      setState(() => _isProcessing = false);
+      final errReply = LanguagePack20.resolve(widget.topic.language).errorFallback;
+      await _speakText(errReply);
     }
   }
 
@@ -1884,15 +1913,16 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     };
   }
 
-  // 4. END CALL & DISPLAY COMPREHENSIVE SCORE REPORT
-  Future<void> _endCallAndShowScore() async {
+  void _stopAllCallMediaAndTimers() {
     _callEnded = true;
+    _speechGenId++;
+    _isBotSpeaking = false;
+    _isCoachSpeakingVideoPlaying = false;
+    _isUsingCloudAudio = false;
+    _isProcessing = false;
     if (kIsWeb) {
       try { web_speech.stopCallRingtone(); } catch (_) {}
-    }
-    if (_isConnectingCall) {
-      Navigator.of(context).pop();
-      return;
+      try { web_speech.stopWeb(); } catch (_) {}
     }
     _callTimer?.cancel();
     _silenceTimer?.cancel();
@@ -1900,98 +1930,132 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     _reconnectTimer?.cancel();
     _micKeepAliveTimer?.cancel();
     _speechWatchdogTimer?.cancel();
-    _speech.stop();
-    _tts.stop();
-    _cloudAudioPlayer?.stop();
-    _isUsingCloudAudio = false;
+    try { _videoController?.pause(); } catch (_) {}
+    try { _idleVideoController?.pause(); } catch (_) {}
+    try { _speech.cancel(); } catch (_) {}
+    try { _speech.stop(); } catch (_) {}
+    try { _tts.stop(); } catch (_) {}
+    try { _cloudAudioPlayer?.stop(); } catch (_) {}
+  }
+
+  void _exitCallScreen(BuildContext dialogCtx) {
+    _stopAllCallMediaAndTimers();
+    _isScoreDialogShowing = false;
+    final dialogNav = Navigator.of(dialogCtx);
+    if (dialogNav.canPop()) {
+      dialogNav.pop();
+    }
+    if (mounted) {
+      final screenNav = Navigator.of(context);
+      if (screenNav.canPop()) {
+        screenNav.pop();
+      }
+    }
+  }
+
+  // 4. END CALL & DISPLAY COMPREHENSIVE SCORE REPORT
+  Future<void> _endCallAndShowScore() async {
+    if (_isExitingCall || _isScoreDialogShowing) return;
+    _isExitingCall = true;
+    _stopAllCallMediaAndTimers();
+
+    if (_isConnectingCall) {
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
 
     final scoreData = _computeSessionScore();
 
-    // Save to Firestore lang_sessions
-    try {
-      final user = _auth.currentUser;
-      if (_callDurationSeconds > 5) {
-        await _firestore.collection('lang_sessions').add({
-          'userId': user?.uid ?? 'guest-mobile-user',
-          'userEmail': user?.email ?? 'guest@speakflow.ai',
-          'userName': user?.displayName ?? 'Mobile Student',
-          'topicTitle': widget.topic.title,
-          'language': widget.topic.language,
-          'durationSeconds': _callDurationSeconds,
-          'score': scoreData['totalScore'],
-          'grade': scoreData['grade'],
-          'fluencyScore': scoreData['fluency'],
-          'accuracyScore': scoreData['accuracy'],
-          'pronunciationScore': scoreData['pronunciation'],
-          'totalCorrections': scoreData['errors'],
-          'correctionsList': _sessionCorrections,
-          'coachFeedback': scoreData['feedback'],
-          'coachFeedbackSinhala': scoreData['feedbackSinhala'],
-          'turns': scoreData['turns'],
-          'avgWordsPerTurn': scoreData['avgWordsPerTurn'],
-          'createdAt': DateTime.now().toIso8601String(),
-        });
-
-        // Also update user's daily practice minutes & weekly challenge progress
-        if (user != null) {
-          final minutesUsedThisCall = (_callDurationSeconds / 60).ceil();
-          final userRef = _firestore.collection('lang_users').doc(user.uid);
-          final userDoc = await userRef.get();
-          final userData = userDoc.data() ?? {};
-          final String today = DateTime.now().toIso8601String().substring(0, 10);
-          final String? lastDate = userData['lastUsageDate'] as String?;
-          final int curDaily = (lastDate == today) ? ((userData['dailyMinutesUsed'] as num?)?.toInt() ?? 0) : 0;
-          final int curWeekly = (userData['weeklyMinutes'] as num?)?.toInt() ?? 0;
-          final int totalSec = ((userData['totalSpokenSeconds'] as num?)?.toInt() ?? 0) + _callDurationSeconds;
-
-          List<dynamic> activeDates = List.from(userData['activeDates'] ?? []);
-          if (!activeDates.contains(today)) {
-            activeDates.add(today);
-          }
-
-          final int newWeekly = curWeekly + minutesUsedThisCall;
-          final int newScore = (scoreData['totalScore'] as num?)?.toInt() ?? 80;
-          await userRef.set({
-            'dailyMinutesUsed': curDaily + minutesUsedThisCall,
-            'lastUsageDate': today,
-            'weeklyMinutes': newWeekly,
-            'totalSpokenSeconds': totalSec,
-            'activeDates': activeDates,
-            'lastScore': newScore,
-            'streak': activeDates.length,
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-
-          // Sync public-safe summary to lang_leaderboard so real learners appear live on Targets Podium
-          try {
-            final int totalMins = (totalSec ~/ 60) > newWeekly ? (totalSec ~/ 60) : newWeekly;
-            final String displayName = (userData['displayName']?.toString().trim().isNotEmpty == true)
-                ? userData['displayName'].toString().trim()
-                : (user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'SpeakFlow Learner');
-            await _firestore.collection('lang_leaderboard').doc(user.uid).set({
-              'userId': user.uid,
-              'displayName': displayName,
-              'photoUrl': userData['photoUrl'] ?? userData['avatar'] ?? user.photoURL ?? '',
-              'totalMinutes': totalMins > 0 ? totalMins : 1,
-              'weeklyMinutes': newWeekly,
-              'totalSpokenSeconds': totalSec,
-              'averageScore': newScore,
-              'callsCount': FieldValue.increment(1),
-              'streak': activeDates.length,
-              'targetLanguage': userData['targetLanguage'] ?? widget.topic.language,
-              'countryCode': (userData['country']?.toString().toLowerCase()) ?? 'lk',
-              'updatedAt': FieldValue.serverTimestamp(),
-            }, SetOptions(merge: true));
-          } catch (_) {}
-        }
-      }
-    } catch (e) {
-      debugPrint("Save session error: $e");
-    }
-
+    // Show Scorecard IMMEDIATELY on tap (zero hang waiting on slow mobile Firestore network)
     if (mounted) {
       _showScoreDialog(scoreData);
     }
+
+    // Persist session + user minutes + leaderboard summary asynchronously in background
+    unawaited(() async {
+      try {
+        final user = _auth.currentUser;
+        if (_callDurationSeconds > 5) {
+          await _firestore.collection('lang_sessions').add({
+            'userId': user?.uid ?? 'guest-mobile-user',
+            'userEmail': user?.email ?? 'guest@speakflow.ai',
+            'userName': user?.displayName ?? 'Mobile Student',
+            'topicTitle': widget.topic.title,
+            'language': widget.topic.language,
+            'durationSeconds': _callDurationSeconds,
+            'score': scoreData['totalScore'],
+            'grade': scoreData['grade'],
+            'fluencyScore': scoreData['fluency'],
+            'accuracyScore': scoreData['accuracy'],
+            'pronunciationScore': scoreData['pronunciation'],
+            'totalCorrections': scoreData['errors'],
+            'correctionsList': _sessionCorrections,
+            'coachFeedback': scoreData['feedback'],
+            'coachFeedbackSinhala': scoreData['feedbackSinhala'],
+            'turns': scoreData['turns'],
+            'avgWordsPerTurn': scoreData['avgWordsPerTurn'],
+            'createdAt': DateTime.now().toIso8601String(),
+          }).timeout(const Duration(seconds: 5));
+
+          // Also update user's daily practice minutes & weekly challenge progress
+          if (user != null) {
+            final minutesUsedThisCall = (_callDurationSeconds / 60).ceil();
+            final userRef = _firestore.collection('lang_users').doc(user.uid);
+            final userDoc = await userRef.get().timeout(const Duration(seconds: 4));
+            final userData = userDoc.data() ?? {};
+            final String today = DateTime.now().toIso8601String().substring(0, 10);
+            final String? lastDate = userData['lastUsageDate'] as String?;
+            final int curDaily = (lastDate == today) ? ((userData['dailyMinutesUsed'] as num?)?.toInt() ?? 0) : 0;
+            final int curWeekly = (userData['weeklyMinutes'] as num?)?.toInt() ?? 0;
+            final int totalSec = ((userData['totalSpokenSeconds'] as num?)?.toInt() ?? 0) + _callDurationSeconds;
+
+            List<dynamic> activeDates = List.from(userData['activeDates'] ?? []);
+            if (!activeDates.contains(today)) {
+              activeDates.add(today);
+            }
+
+            final int newWeekly = curWeekly + minutesUsedThisCall;
+            final int newScore = (scoreData['totalScore'] as num?)?.toInt() ?? 80;
+            await userRef.set({
+              'dailyMinutesUsed': curDaily + minutesUsedThisCall,
+              'lastUsageDate': today,
+              'weeklyMinutes': newWeekly,
+              'totalSpokenSeconds': totalSec,
+              'activeDates': activeDates,
+              'lastScore': newScore,
+              'streak': activeDates.length,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true)).timeout(const Duration(seconds: 4));
+
+            // Sync public-safe summary to lang_leaderboard so real learners appear live on Targets Podium
+            try {
+              final int totalMins = (totalSec ~/ 60) > newWeekly ? (totalSec ~/ 60) : newWeekly;
+              final String displayName = (userData['displayName']?.toString().trim().isNotEmpty == true)
+                  ? userData['displayName'].toString().trim()
+                  : (user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'SpeakFlow Learner');
+              await _firestore.collection('lang_leaderboard').doc(user.uid).set({
+                'userId': user.uid,
+                'displayName': displayName,
+                'photoUrl': userData['photoUrl'] ?? userData['avatar'] ?? user.photoURL ?? '',
+                'totalMinutes': totalMins > 0 ? totalMins : 1,
+                'weeklyMinutes': newWeekly,
+                'totalSpokenSeconds': totalSec,
+                'averageScore': newScore,
+                'callsCount': FieldValue.increment(1),
+                'streak': activeDates.length,
+                'targetLanguage': userData['targetLanguage'] ?? widget.topic.language,
+                'countryCode': (userData['country']?.toString().toLowerCase()) ?? 'lk',
+                'updatedAt': FieldValue.serverTimestamp(),
+              }, SetOptions(merge: true)).timeout(const Duration(seconds: 4));
+            } catch (_) {}
+          }
+        }
+      } catch (e) {
+        debugPrint("Save session error: $e");
+      }
+    }());
   }
 
   String _getLanguageFlagEmoji(String lang) {
@@ -2020,6 +2084,9 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   }
 
   void _showScoreDialog(Map<String, dynamic> scoreData) {
+    if (!mounted || _isScoreDialogShowing) return;
+    _isScoreDialogShowing = true;
+    _stopAllCallMediaAndTimers();
     final int score = scoreData['totalScore'];
     final String grade = scoreData['grade'];
     final Color gradeColor = scoreData['gradeColor'] as Color;
@@ -2052,7 +2119,14 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
-        return Dialog(
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) {
+              _exitCallScreen(ctx);
+            }
+          },
+          child: Dialog(
           backgroundColor: Colors.transparent,
           insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
           child: Container(
@@ -2540,10 +2614,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                       ],
                     ),
                     child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        Navigator.pop(context);
-                      },
+                      onPressed: () => _exitCallScreen(ctx),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.transparent,
                         shadowColor: Colors.transparent,
@@ -2571,6 +2642,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
               ),
             ),
           ),
+        ),
         );
       },
     );
@@ -2667,25 +2739,10 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
   @override
   void dispose() {
-    if (kIsWeb) {
-      try {
-        web_speech.stopCallRingtone();
-      } catch (_) {}
-    }
-    _videoController?.pause();
+    _stopAllCallMediaAndTimers();
     _videoController?.dispose();
-    _idleVideoController?.pause();
     _idleVideoController?.dispose();
-    _callTimer?.cancel();
-    _silenceTimer?.cancel();
-    _proactiveNudgeTimer?.cancel();
-    _reconnectTimer?.cancel();
-    _micKeepAliveTimer?.cancel();
-    _speechWatchdogTimer?.cancel();
     _pulseController.dispose();
-    _speech.stop();
-    _tts.stop();
-    _cloudAudioPlayer?.stop();
     _cloudAudioPlayer?.dispose();
     super.dispose();
   }
@@ -3206,7 +3263,12 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     if (_isConnectingCall) {
-      return _buildConnectingScreen();
+      return PopScope(
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) _stopAllCallMediaAndTimers();
+        },
+        child: _buildConnectingScreen(),
+      );
     }
     final themeGradient = _coach.themeGradient.length >= 2
         ? _coach.themeGradient
@@ -3224,7 +3286,11 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
             const Color(0xFFF8FAFC),
           ];
 
-    return Scaffold(
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _stopAllCallMediaAndTimers();
+      },
+      child: Scaffold(
       backgroundColor: _bgScaffold,
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 600),
@@ -4727,6 +4793,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
           ),
         ),
       ),
+    ),
     );
   }
 

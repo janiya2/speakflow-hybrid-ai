@@ -64,7 +64,7 @@ class MainActivity : FlutterActivity() {
                                             modelName = modelName,
                                             generationConfig = generationConfig {
                                                 temperature = 0.7f
-                                                maxOutputTokens = 350
+                                                maxOutputTokens = 200
                                                 if (expectJson) {
                                                     responseMimeType = "application/json"
                                                 }

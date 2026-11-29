@@ -53,6 +53,7 @@ class GeminiVoiceService {
 
   // Official Firebase AI Logic SDK (firebase_ai Flutter + com.google.firebase:firebase-ai Android Hybrid Bridge)
   static bool _isFirebaseAiAvailable = true;
+  static bool _androidOnDeviceUnsupported = false;
 
   // In-memory key cooldown registry: maps API key string -> cooldown expiry time.
   // When a key encounters HTTP 429 (Rate Limit) or Quota Exceeded, it is placed on a
@@ -285,12 +286,15 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return null;
     }
+    final String effectiveMode = (_androidOnDeviceUnsupported && mode == 'PREFER_ON_DEVICE')
+        ? 'ONLY_IN_CLOUD'
+        : mode;
     try {
       final res = await _androidHybridChannel
           .invokeMapMethod<String, dynamic>('generateHybridContent', {
             'prompt': prompt,
             'modelName': modelName,
-            'mode': mode,
+            'mode': effectiveMode,
             'modelOption': modelOption,
             'expectJson': expectJson,
           })
@@ -305,6 +309,10 @@ Do not include any explanation or markdown formatting, just the raw JSON.''';
         'modelOption': res['modelOption']?.toString() ?? modelOption,
       };
     } catch (e) {
+      final errStr = e.toString().toLowerCase();
+      if (errStr.contains('aicore') || errStr.contains('unsupported') || errStr.contains('not available')) {
+        _androidOnDeviceUnsupported = true;
+      }
       debugPrint('Android Native Firebase AI Hybrid bridge fallback: $e');
       return null;
     }
@@ -401,7 +409,7 @@ TASK:
       mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
       modelOption: 'PREVIEW',
       expectJson: false,
-      timeout: const Duration(milliseconds: 4500),
+      timeout: const Duration(milliseconds: 2200),
     );
     if (nativeOpening != null && nativeOpening['text']!.isNotEmpty) {
       debugPrint(
@@ -603,7 +611,7 @@ Reply ONLY with valid JSON:
         mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
         modelOption: 'PREVIEW',
         expectJson: true,
-        timeout: const Duration(milliseconds: 10000),
+        timeout: const Duration(milliseconds: 6500),
       );
       if (nativeRes != null) {
         try {
