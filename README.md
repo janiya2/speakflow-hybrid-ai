@@ -1,6 +1,7 @@
 # 🎙️ SpeakFlow AI — Real-Time Hybrid AI Language & Accent Coach
 
 [![Google Firebase Hackathon](https://img.shields.io/badge/Google%20Firebase-%23BuildHybridAI%202026-FFA000?style=for-the-badge&logo=firebase&logoColor=white)](https://firebase.google.com/)
+[![Live Web Demo](https://img.shields.io/badge/Live%20Demo-speakflow--hybrid--ai.vercel.app-00C853?style=for-the-badge&logo=vercel&logoColor=white)](https://speakflow-hybrid-ai.vercel.app)
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase%20AI%20Logic-Official%20Hybrid%20SDK-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/docs/ai-logic)
 [![Gemini Nano On-Device](https://img.shields.io/badge/On--Device-Gemini%20Nano%20%5BAICore%20%7C%20Prompt%20API%5D-34A853?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
 [![Gemini 2.5 Flash Cloud](https://img.shields.io/badge/Cloud-Gemini%202.5%20Flash-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://aistudio.google.com/)
@@ -8,7 +9,9 @@
 [![Next.js 14 LTS](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
-> **SpeakFlow AI** is a real-time conversational AI language tutor across **20 global languages** built for Google's **#BuildHybridAI 2026** Hackathon. Powered by the **Firebase AI Logic Hybrid Inference SDK** (`firebase/ai` on Web, `firebase_ai` + native Kotlin `com.google.firebase:firebase-ai` `OnDeviceConfig` on Android), it dynamically arbitrates between **On-Device Gemini Nano** (via Chrome Prompt API / Android AICore) and **Cloud Gemini 2.5 Flash**, backed by an honest zero-network **Local Offline Resilience NLP Core**, 60 FPS interactive video coaches, and dual-tier speech synthesis.
+> **Live Web App Demo:** [https://speakflow-hybrid-ai.vercel.app](https://speakflow-hybrid-ai.vercel.app) — Click **Judge One-Click Access** on `/login` or the landing CTA for instant evaluation (use a clean Chrome profile / Incognito window with third-party extensions disabled to avoid unrelated extension warnings in DevTools).
+
+> **SpeakFlow AI** is a real-time conversational AI language tutor across **20 global languages** built for Google's **#BuildHybridAI 2026** Hackathon. Powered by the **Firebase AI Logic Hybrid Inference SDK** (`firebase/ai` on Web, `firebase_ai` + native Kotlin `com.google.firebase:firebase-ai` `OnDeviceConfig` on Android), it dynamically arbitrates between **On-Device Gemini Nano** (via Chrome Prompt API / Android AICore) and **Cloud Gemini Flash**, backed by an honest zero-network **Local Offline Resilience NLP Core**, 60 FPS interactive video coaches, and dual-tier speech synthesis.
 
 ---
 
@@ -80,12 +83,13 @@ SpeakFlow AI never mislabels deterministic local rules as Gemini Nano. The Live 
 ### 2. 🌍 20-Language × 8-Category Situational Engine
 * Covers **20 languages** (`English`, `Spanish`, `French`, `German`, `Italian`, `Portuguese`, `Japanese`, `Korean`, `Chinese`, `Hindi`, `Tamil`, `Sinhala`, `Arabic`, `Russian`, `Turkish`, `Dutch`, `Swedish`, `Indonesian`, `Thai`, `Vietnamese`) × **8 rich scenario categories** (`Daily`, `Travel`, `Business`, `Interview`, `Healthcare`, `Dining`, `Social`, `Academic`) = **160 curated scenario banks**, anti-repetition tracking, and native-script grammar checks.
 
-### 3. 🔊 Dual-Tier Audio & 5-Layer Acoustic Shield
-* **Tier 1 Cloud Studio Voices**: Pure Node.js `msedge-tts` streaming endpoint (`/api/tts`) with verified gender/accent voice matching and zero Python dependencies.
-* **Tier 2 Device TTS + Echo Guard**: `flutter_tts` offline synthesis + 1200ms acoustic bleed window + active mic keep-alive watchdog (`SpeechRecognition` `InvalidStateError`/`aborted` resilience).
+### 3. 🔊 Dual-Tier Audio, Smart Pause Patience & 5-Layer Acoustic Shield
+* **Tier 1 Cloud Studio Voices**: Pure Node.js `msedge-tts` streaming endpoint (`/api/tts`) with a fast `1.8s` race failover so TTS never stalls, verified gender/accent voice matching, and zero Python dependencies.
+* **Tier 2 Device TTS + Echo Guard**: `flutter_tts` / Web Speech offline synthesis + 1200ms acoustic bleed window + natural pause patience (`2.0s–3.2s` silence debounce preserving speech fragments across STT restarts) + active mic keep-alive watchdog.
 
-### 4. 🔁 Active Pronunciation Drills & 60 FPS Video Coaches
-* Repeats corrected phrases until mastered using CEFR phonetic scoring (`evaluateRepetition` via Firebase AI), paired with synchronized idle/speaking video avatars (**Coach Sarah**, **Coach Liam**, **Coach Akiko**).
+### 4. 🔁 Active Pronunciation Drills, Sample-Backed Scoring & Top 20 Leaderboard
+* Repeats corrected phrases until mastered using CEFR phonetic scoring (`evaluateRepetition` via Firebase AI), paired with synchronized idle/speaking video avatars (**Coach Sarah**, **Coach Liam**, **Coach Akiko**), live sample-backed Fluency Radar scoring (`Calibrating` -> dynamic turn-weighted CEFR estimate), and a live Top 20 Global Podium backed by public-safe `lang_leaderboard` records (Full Light & Dark theme parity).
+* **Admin-Only CMS Isolation**: Marketing/landing configuration (`/landing-cms`) and API key custody live strictly inside `admin-panel` behind allowlisted admin auth, while `firestore.rules` blocks non-admin writes and protects private user fields (`lang_users`, `lang_sessions`, `ai_config`).
 
 ---
 
@@ -114,9 +118,9 @@ npm install
 # Copy .env.example -> .env.local and set GEMINI_API_KEY (+ NEXT_PUBLIC_RECAPTCHA_SITE_KEY in prod)
 npm run dev -- -p 3001
 ```
-* **To test genuine On-Device Gemini Nano in Chrome Desktop (v139+)**: Enable `chrome://flags/#prompt-api-for-gemini-nano` and `chrome://flags/#optimization-guide-on-device-model` (`Enabled BypassPerfRequirement`), relaunch Chrome, open DevTools Console (`F12`), and start a call — the HUD displays `⚡ ON-DEVICE: GEMINI NANO` and Console logs `[Firebase AI Logic Hybrid SDK] ... inferenceSource=on_device`.
+* **To test genuine On-Device Gemini Nano in Chrome Desktop (v139+)**: Enable `chrome://flags/#prompt-api-for-gemini-nano` and `chrome://flags/#optimization-guide-on-device-model` (`Enabled BypassPerfRequirement`), relaunch Chrome, open DevTools Console (`F12`), and start a call — once `⚡ Nano Available (Idle)` appears, the next spoken turn routes via `InferenceMode.PREFER_ON_DEVICE`, the HUD displays `⚡ ON-DEVICE: GEMINI NANO`, and Console logs `[Firebase AI Logic Hybrid SDK] ... inferenceSource=on_device`.
 * **To test Android Gemini Nano 4 Preview**: Install the built APK on a supported AICore device enrolled in Gemini Nano 4 Preview (`OnDeviceModelOption.PREVIEW`).
-* **To test zero-network fallback**: Click **`✈️ Sim Offline`** in the active call bar — inference switches instantaneously to `🛡️ OFFLINE: RESILIENCE NLP CORE`.
+* **To test zero-network fallback**: Click **`✈️ Flight Mode: OFF`** -> **`ON`** in the Web call bar (or **`Sim Offline`** -> **`Offline: ON`** in Mobile) — inference switches instantaneously to `🛡️ OFFLINE: RESILIENCE NLP CORE`.
 
 ### 2️⃣ Run Flutter / Android App (Port 8085 Web or Physical Android)
 ```powershell

@@ -5107,6 +5107,45 @@ export default function StudentWebApp() {
   const spokenTranscriptAll = conversationTurns.map((t) => t.text.toLowerCase()).join(" ");
   const completedWordsCount = currentPowerWords.filter((pw) => spokenTranscriptAll.includes(pw.word.toLowerCase())).length;
 
+  const liveRadarMetric = (() => {
+    const turns = conversationTurns.filter((t) => String(t.sender || "").toLowerCase() === "user").length;
+    const errs = sessionCorrections.length;
+    const masteredFixes = sessionCorrections.filter((c) => c.mastered).length;
+    if (turns === 0) {
+      return {
+        badgeText: "Calibrating • 0 turns",
+        tooltip: "Speak your first turn to calculate a live sample-backed Fluency & CEFR estimate.",
+      };
+    }
+    let fluency: number;
+    let accuracy: number;
+    let pronunciation: number;
+    let vocabulary: number;
+    if (turns === 1) {
+      fluency = Math.min(82, 66 + (callDuration > 25 ? 6 : 2));
+      accuracy = Math.max(52, Math.min(95, 90 - errs * 14 + masteredFixes * 8));
+      pronunciation = Math.min(88, 72 + masteredFixes * 8 + (errs === 0 ? 6 : 0));
+      vocabulary = Math.min(86, 68 + completedWordsCount * 6);
+    } else if (turns <= 4) {
+      fluency = Math.min(94, 72 + turns * 4 + (callDuration > 60 ? 8 : 3));
+      accuracy = Math.max(55, Math.min(98, 96 - errs * 10 + masteredFixes * 6));
+      pronunciation = Math.min(96, 78 + masteredFixes * 8 + (errs === 0 ? 8 : 2));
+      vocabulary = Math.min(95, 70 + completedWordsCount * 8 + turns * 3);
+    } else {
+      fluency = Math.min(98, 80 + turns * 3 + (callDuration > 90 ? 8 : 4));
+      accuracy = Math.max(60, Math.min(99, 98 - errs * 8 + masteredFixes * 6));
+      pronunciation = Math.min(98, 82 + masteredFixes * 7 + (errs === 0 ? 8 : 3));
+      vocabulary = Math.min(98, 75 + completedWordsCount * 7 + turns * 2);
+    }
+    const score = Math.round(fluency * 0.35 + accuracy * 0.3 + pronunciation * 0.2 + vocabulary * 0.15);
+    const cefr = score >= 90 ? "C1" : score >= 80 ? "B2" : score >= 70 ? "B1" : "A2";
+    const prefix = turns === 1 ? "Est." : "Live:";
+    return {
+      badgeText: `${prefix} ${score}% (${cefr} • ${turns} ${turns === 1 ? "turn" : "turns"})`,
+      tooltip: `Sample-based estimate (${turns} user ${turns === 1 ? "turn" : "turns"}, ${errs} fixes, ${masteredFixes} mastered): Fluency 35% + Accuracy 30% + Pronunciation 20% + Vocab 15%.`,
+    };
+  })();
+
   return (
     <div
       className={`min-h-screen flex flex-col md:flex-row selection:bg-blue-500 selection:text-white relative transition-colors duration-200 ${
@@ -6054,7 +6093,7 @@ export default function StudentWebApp() {
                   </span>
                   <span className={`text-[10.5px] font-semibold ${isLight ? "text-emerald-700" : "text-emerald-300"}`}>
                     {nanoWarmupState === "ready"
-                      ? "⚡ Nano Ready"
+                      ? "⚡ Nano Available"
                       : nanoWarmupState === "warming"
                       ? (nanoDownloadPct > 0 ? `⏳ ${nanoDownloadPct}%` : "⏳ Warming")
                       : "12ms Edge"}
@@ -6563,8 +6602,9 @@ export default function StudentWebApp() {
                           ? "bg-emerald-50 border-emerald-200 text-emerald-700"
                           : "bg-emerald-500/15 border-emerald-400/40 text-emerald-300"
                       }`}
+                      title="Gemini Nano model weights are warm in Chrome memory and idle; next online turn runs InferenceMode.PREFER_ON_DEVICE"
                     >
-                      <span>⚡ Nano Ready</span>
+                      <span>⚡ Nano Available (Idle)</span>
                     </div>
                   )}
 
@@ -6573,6 +6613,13 @@ export default function StudentWebApp() {
                     onClick={() => {
                       const nextOffline = !simulateOffline;
                       setSimulateOffline(nextOffline);
+                      setHybridLatency(0);
+                      setIsDirectServerFallback(false);
+                      if (nextOffline) {
+                        setHybridEngine("OFFLINE_RESILIENCE_CORE");
+                      } else {
+                        setHybridEngine("CLOUD_GEMINI_FLASH");
+                      }
                       console.info(
                         nextOffline
                           ? "🛡️ [Firebase AI Logic Router] Flight Mode ON -> Routing locally to Offline Resilience NLP Core"
@@ -7288,13 +7335,14 @@ export default function StudentWebApp() {
                         </h4>
                       </div>
                       <span
+                        title={liveRadarMetric.tooltip}
                         className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full border font-bold ${
                           isLight
                             ? "text-blue-700 bg-sky-50 border-sky-200"
                             : "text-cyan-400 bg-cyan-500/10 border-cyan-500/30"
                         }`}
                       >
-                        Score: 94% (B2)
+                        {liveRadarMetric.badgeText}
                       </span>
                     </div>
 
