@@ -1,5 +1,6 @@
 import '../services/auth_session_service.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -2677,10 +2678,21 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
             const Color(0xFF060911),
           ]
         : [
-            _coach.primaryAccent.withOpacity(0.18),
-            const Color(0xFFE2E8F0),
-            const Color(0xFFF8FAFC),
+            const Color(0xFFDCE8FF),
+            const Color(0xFFEDF3FF),
+            const Color(0xFFFFFFFF),
           ];
+
+    final isConnected = _connectingStatus == 'Connected!';
+    final accentColor = isConnected ? const Color(0xFF10B981) : _coach.primaryAccent;
+    final bridgeCardBg = _isDarkMode
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.white.withValues(alpha: 0.94);
+    final bridgeBorder = isConnected
+        ? const Color(0xFF10B981).withValues(alpha: 0.7)
+        : (_isDarkMode
+            ? _coach.primaryAccent.withValues(alpha: 0.35)
+            : const Color(0xFFCBD5E1));
 
     return Scaffold(
       backgroundColor: _bgScaffold,
@@ -2700,119 +2712,148 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
             width: double.infinity,
             height: double.infinity,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const SizedBox(height: 12),
-                  // Top Pill (Centered)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6.5),
-                    decoration: BoxDecoration(
-                      color: _isDarkMode ? Colors.white.withOpacity(0.08) : Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: _isDarkMode ? Colors.white12 : const Color(0xFFCBD5E1)),
-                      boxShadow: _isDarkMode
-                          ? null
-                          : [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.04),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
+                  // Top Bar: Centered HD Pill + Right Light/Dark Mode Toggle
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const SizedBox(width: 38),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6.5),
+                        decoration: BoxDecoration(
+                          color: _isDarkMode ? Colors.white.withValues(alpha: 0.08) : Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: _isDarkMode ? Colors.white12 : const Color(0xFFCBD5E1),
+                          ),
+                          boxShadow: _isDarkMode
+                              ? null
+                              : [
+                                  BoxShadow(
+                                    color: const Color(0xFF4F46E5).withValues(alpha: 0.08),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: accentColor,
+                                shape: BoxShape.circle,
                               ),
-                            ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'AI SECURE CALL \u2022 60 FPS HD',
+                              style: TextStyle(
+                                color: _textPrimary,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => setState(() => _isDarkMode = !_isDarkMode),
+                        child: Container(
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
-                            color: _coach.primaryAccent,
+                            color: _isDarkMode ? Colors.white.withValues(alpha: 0.08) : Colors.white,
                             shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _isDarkMode ? Colors.white12 : const Color(0xFFCBD5E1),
+                            ),
+                          ),
+                          child: Icon(
+                            _isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                            color: _isDarkMode ? const Color(0xFFFDE047) : const Color(0xFF4F46E5),
+                            size: 18,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'AI SECURE CALL • 60 FPS HD',
-                          style: TextStyle(
-                            color: _textPrimary,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.1,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
 
                   const Spacer(flex: 2),
 
-                  // Radar Pulse Avatar
+                  // 3-Layer Radar Pulse + Gentle Breathing Coach Avatar
                   AnimatedBuilder(
                     animation: _pulseController,
                     builder: (context, child) {
-                      final pulse = _pulseController.value;
-                      return Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          // Ripple 2
-                          Container(
-                            width: 190 + (pulse * 26),
-                            height: 190 + (pulse * 26),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: _coach.primaryAccent.withOpacity((0.25 * (1 - pulse)).clamp(0.0, 1.0)),
-                                width: 1.5,
-                              ),
+                      final p1 = _pulseController.value;
+                      final p2 = (p1 + 0.33) % 1.0;
+                      final p3 = (p1 + 0.66) % 1.0;
+                      final breathScale = 1.0 + (0.03 * math.sin(p1 * 2 * math.pi));
+
+                      Widget radarRing(double p) {
+                        return Container(
+                          width: 142 + (p * 74),
+                          height: 142 + (p * 74),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: accentColor.withValues(alpha: (0.45 * (1.0 - p)).clamp(0.0, 1.0)),
+                              width: 2.0 - (p * 0.8),
                             ),
                           ),
-                          // Ripple 1
-                          Container(
-                            width: 160 + (pulse * 14),
-                            height: 160 + (pulse * 14),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: _coach.primaryAccent.withOpacity((0.45 * (1 - pulse)).clamp(0.0, 1.0)),
-                                width: 2,
-                              ),
-                            ),
-                          ),
-                          // Avatar Circle
-                          Container(
-                            width: 136,
-                            height: 136,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: _coach.primaryAccent, width: 3.5),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: _coach.primaryAccent.withOpacity(0.4),
-                                  blurRadius: 28,
-                                  spreadRadius: 4,
+                        );
+                      }
+
+                      return SizedBox(
+                        width: 220,
+                        height: 220,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            radarRing(p1),
+                            radarRing(p2),
+                            radarRing(p3),
+                            Transform.scale(
+                              scale: breathScale,
+                              child: Container(
+                                width: 136,
+                                height: 136,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: accentColor, width: 3.5),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: accentColor.withValues(alpha: _isDarkMode ? 0.42 : 0.28),
+                                      blurRadius: 28,
+                                      spreadRadius: 4,
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            child: ClipOval(
-                              child: Image.asset(
-                                _coach.assetAvatar,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Image.network(
-                                  _coach.avatarUrl,
-                                  fit: BoxFit.cover,
+                                child: ClipOval(
+                                  child: Image.asset(
+                                    _coach.assetAvatar,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Image.network(
+                                      _coach.avatarUrl,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       );
                     },
                   ),
 
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 18),
 
                   // Coach Name
                   Text(
@@ -2821,20 +2862,20 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                     style: TextStyle(
                       color: _textPrimary,
                       fontSize: 28,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w900,
                       letterSpacing: -0.5,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 5),
 
                   // Accent Badge
                   Text(
                     _coach.accent,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: _coach.primaryAccent,
+                      color: _isDarkMode ? _coach.primaryAccent : const Color(0xFF4F46E5),
                       fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -2845,59 +2886,241 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: _textSecondary,
-                      fontSize: 12,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
 
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
 
-                  // Dynamic Connecting Pill
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  // Animated Calling Bridge Card: Real Learner <===> AI Coach Bot
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                     decoration: BoxDecoration(
-                      color: _connectingStatus == 'Connected!'
-                          ? const Color(0xFF10B981).withOpacity(0.18)
-                          : (_isDarkMode ? Colors.white.withOpacity(0.06) : Colors.white),
+                      color: bridgeCardBg,
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: _connectingStatus == 'Connected!'
-                            ? const Color(0xFF10B981)
-                            : (_isDarkMode ? _coach.primaryAccent.withOpacity(0.35) : const Color(0xFFCBD5E1)),
-                      ),
+                      border: Border.all(color: bridgeBorder, width: 1.4),
                       boxShadow: _isDarkMode
-                          ? null
+                          ? [
+                              BoxShadow(
+                                color: accentColor.withValues(alpha: 0.14),
+                                blurRadius: 20,
+                                offset: const Offset(0, 6),
+                              ),
+                            ]
                           : [
                               BoxShadow(
-                                color: Colors.black.withOpacity(0.04),
-                                blurRadius: 10,
-                                offset: const Offset(0, 2),
+                                color: const Color(0xFF4F46E5).withValues(alpha: 0.09),
+                                blurRadius: 20,
+                                offset: const Offset(0, 8),
                               ),
                             ],
                     ),
-                    child: Row(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          _connectingStatus == 'Connected!'
-                              ? Icons.check_circle_rounded
-                              : Icons.phone_in_talk_rounded,
-                          size: 16,
-                          color: _connectingStatus == 'Connected!'
-                              ? const Color(0xFF10B981)
-                              : _coach.primaryAccent,
+                        AnimatedBuilder(
+                          animation: _pulseController,
+                          builder: (context, _) {
+                            final t = _pulseController.value;
+                            return Row(
+                              children: [
+                                // Left Side: Real Learner Icon Badge
+                                Column(
+                                  children: [
+                                    Container(
+                                      width: 48,
+                                      height: 48,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: const LinearGradient(
+                                          colors: [Color(0xFF10B981), Color(0xFF059669)],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Icon(
+                                        Icons.person_rounded,
+                                        color: Colors.white,
+                                        size: 25,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      'You (Real)',
+                                      style: TextStyle(
+                                        color: _textSecondary,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                                // Center: Animated Signal Line + Moving Voice Packets + Soundwave Bars
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 18, left: 8, right: 8),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        // Mini Equalizer Waveform Bars above the line
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: List.generate(7, (idx) {
+                                            final wave = math.sin((t * 2 * math.pi) + (idx * 0.85));
+                                            final barH = 6.0 + ((wave + 1.0) * 5.0);
+                                            return Container(
+                                              width: 3,
+                                              height: barH,
+                                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                                              decoration: BoxDecoration(
+                                                color: accentColor.withValues(alpha: 0.85),
+                                                borderRadius: BorderRadius.circular(3),
+                                              ),
+                                            );
+                                          }),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        // Animated Calling Track with 3 Flowing Signal Dots
+                                        SizedBox(
+                                          height: 16,
+                                          child: LayoutBuilder(
+                                            builder: (context, constraints) {
+                                              final w = constraints.maxWidth;
+                                              return Stack(
+                                                alignment: Alignment.center,
+                                                children: [
+                                                  Container(
+                                                    height: 3,
+                                                    width: double.infinity,
+                                                    decoration: BoxDecoration(
+                                                      borderRadius: BorderRadius.circular(4),
+                                                      gradient: LinearGradient(
+                                                        colors: [
+                                                          const Color(0xFF10B981).withValues(alpha: 0.55),
+                                                          accentColor.withValues(alpha: 0.75),
+                                                          const Color(0xFF6366F1).withValues(alpha: 0.65),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  for (int i = 0; i < 3; i++)
+                                                    Positioned(
+                                                      left: (((t + i / 3.0) % 1.0) * (w - 10)).clamp(0.0, w - 10),
+                                                      child: Container(
+                                                        width: 10,
+                                                        height: 10,
+                                                        decoration: BoxDecoration(
+                                                          shape: BoxShape.circle,
+                                                          color: isConnected
+                                                              ? const Color(0xFF34D399)
+                                                              : Colors.white,
+                                                          border: Border.all(color: accentColor, width: 2),
+                                                          boxShadow: [
+                                                            BoxShadow(
+                                                              color: accentColor.withValues(alpha: 0.65),
+                                                              blurRadius: 8,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+
+                                // Right Side: AI Bot Coach Icon Badge
+                                Column(
+                                  children: [
+                                    Container(
+                                      width: 48,
+                                      height: 48,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: LinearGradient(
+                                          colors: [_coach.primaryAccent, const Color(0xFF6366F1)],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: _coach.primaryAccent.withValues(alpha: 0.35),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Icon(
+                                        Icons.smart_toy_rounded,
+                                        color: Colors.white,
+                                        size: 24,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      'AI Bot',
+                                      style: TextStyle(
+                                        color: _textSecondary,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _connectingStatus,
-                          style: TextStyle(
-                            color: _connectingStatus == 'Connected!'
-                                ? const Color(0xFF10B981)
-                                : _textPrimary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
+                        const SizedBox(height: 12),
+                        // Dynamic Connecting Status Strip inside card
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: isConnected
+                                ? const Color(0xFF10B981).withValues(alpha: 0.16)
+                                : (_isDarkMode
+                                    ? Colors.white.withValues(alpha: 0.06)
+                                    : const Color(0xFFF1F5F9)),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isConnected ? Icons.check_circle_rounded : Icons.phone_in_talk_rounded,
+                                size: 15,
+                                color: isConnected ? const Color(0xFF10B981) : accentColor,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  _connectingStatus,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isConnected ? const Color(0xFF10B981) : _textPrimary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -2926,7 +3149,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                             color: const Color(0xFFEF4444),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFFEF4444).withOpacity(0.4),
+                                color: const Color(0xFFEF4444).withValues(alpha: 0.4),
                                 blurRadius: 18,
                                 spreadRadius: 2,
                               ),
@@ -2938,11 +3161,15 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                       const SizedBox(height: 10),
                       Text(
                         'Cancel',
-                        style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 12),
+                        style: TextStyle(
+                          color: _textSecondary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                 ],
               ),
             ),
