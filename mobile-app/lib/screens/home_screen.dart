@@ -3892,37 +3892,42 @@ class _HomeScreenState extends State<HomeScreen> {
             final double dailyPct = (todayMins / activeTarget.dailyMinutesGoal).clamp(0.0, 1.0);
             final double weeklyPct = (weeklyMins / activeTarget.weeklyMinutesGoal).clamp(0.0, 1.0);
 
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Page Header & Season Pill
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFF59E0B).withOpacity(0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
+            return Column(
+              children: [
+                _buildStickyHomeHeader(),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Page Header & Season Pill
+                        Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: Image.asset(
+                                  'assets/images/app_logo.png',
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Image.asset(
-                            'assets/images/app_logo.png',
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
+                            const SizedBox(width: 12),
+                            Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -4217,29 +4222,92 @@ class _HomeScreenState extends State<HomeScreen> {
                               _buildPodiumView(ranks),
                               const SizedBox(height: 22),
 
-                              // Other Ranked Students
+                              // Other Ranked Students (Dedicated Top 20 Global Leaderboard Section)
                               if (ranks.length > 3) ...[
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.format_list_numbered_rounded, color: Color(0xFF818CF8), size: 18),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Active Student Rankings',
-                                          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold, fontSize: 14),
-                                        ),
-                                      ],
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.fromLTRB(14, 16, 14, 10),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: _isDarkMode
+                                          ? const [Color(0xFF131B2E), Color(0xFF0C1222)]
+                                          : const [Color(0xFFF4F7FF), Colors.white],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
                                     ),
-                                    Text(
-                                      '${ranks.length} Speakers',
-                                      style: TextStyle(color: _textSecondary, fontSize: 11),
+                                    borderRadius: BorderRadius.circular(24),
+                                    border: Border.all(
+                                      color: _isDarkMode
+                                          ? const Color(0xFF6366F1).withValues(alpha: 0.25)
+                                          : const Color(0xFFCBD5E1),
                                     ),
-                                  ],
+                                    boxShadow: _cardShadow,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.all(6),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFF6366F1).withValues(alpha: _isDarkMode ? 0.22 : 0.12),
+                                                  borderRadius: BorderRadius.circular(10),
+                                                ),
+                                                child: Icon(
+                                                  Icons.format_list_numbered_rounded,
+                                                  color: _isDarkMode ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
+                                                  size: 16,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Top 20 Global Rankings',
+                                                    style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800, fontSize: 14),
+                                                  ),
+                                                  Text(
+                                                    'Ranks #4 \u2013 #${ranks.take(20).length} Active Learners',
+                                                    style: TextStyle(color: _textSecondary, fontSize: 10.5),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF10B981).withValues(alpha: _isDarkMode ? 0.18 : 0.12),
+                                              borderRadius: BorderRadius.circular(10),
+                                              border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.35)),
+                                            ),
+                                            child: Text(
+                                              '${ranks.take(20).length} Speakers',
+                                              style: TextStyle(
+                                                color: _isDarkMode ? const Color(0xFF34D399) : const Color(0xFF059669),
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      ...ranks
+                                          .take(20)
+                                          .skip(3)
+                                          .toList()
+                                          .asMap()
+                                          .entries
+                                          .map((entry) => _buildStudentRankTile(entry.value, entry.key + 4, user?.uid)),
+                                    ],
+                                  ),
                                 ),
-                                const SizedBox(height: 10),
-                                ...ranks.skip(3).toList().asMap().entries.map((entry) => _buildStudentRankTile(entry.value, entry.key + 4, user?.uid)),
                               ],
 
                               const SizedBox(height: 22),
@@ -4254,6 +4322,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
+            ),
+                ),
+              ],
             );
           },
         );
@@ -4321,14 +4392,31 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     });
 
-    // Provide default fallback lively ranks if brand new database
+    final List<_StudentRankData> communityPool = [
+      _StudentRankData(userId: 'u1', name: 'Kasun Perera', email: 'kasun@gmail.com', totalMinutes: 65, averageScore: 94, callsCount: 8, streak: 5, targetLanguage: 'English', countryCode: 'lk'),
+      _StudentRankData(userId: 'u2', name: 'Nadeesha Silva', email: 'nadeesha@gmail.com', totalMinutes: 48, averageScore: 91, callsCount: 6, streak: 4, targetLanguage: 'English', countryCode: 'lk'),
+      _StudentRankData(userId: 'u3', name: 'Dinuka Fernando', email: 'dinuka@gmail.com', totalMinutes: 36, averageScore: 87, callsCount: 5, streak: 3, targetLanguage: 'English', countryCode: 'lk'),
+      _StudentRankData(userId: 'u4', name: 'Tharushi Jayawardena', email: 'tharushi@gmail.com', totalMinutes: 28, averageScore: 84, callsCount: 4, streak: 2, targetLanguage: 'English', countryCode: 'lk'),
+      _StudentRankData(userId: 'u5', name: 'Haruto Sato', email: 'haruto@jp.ai', totalMinutes: 26, averageScore: 89, callsCount: 5, streak: 4, targetLanguage: 'Japanese', countryCode: 'jp'),
+      _StudentRankData(userId: 'u6', name: 'Sofia Martinez', email: 'sofia@es.ai', totalMinutes: 24, averageScore: 86, callsCount: 4, streak: 3, targetLanguage: 'Spanish', countryCode: 'es'),
+      _StudentRankData(userId: 'u7', name: 'Kavindu Wijesinghe', email: 'kavindu@lk.ai', totalMinutes: 22, averageScore: 85, callsCount: 4, streak: 3, targetLanguage: 'Sinhala', countryCode: 'lk'),
+      _StudentRankData(userId: 'u8', name: 'Camille Laurent', email: 'camille@fr.ai', totalMinutes: 21, averageScore: 88, callsCount: 3, streak: 2, targetLanguage: 'French', countryCode: 'fr'),
+      _StudentRankData(userId: 'u9', name: 'Min-ji Kim', email: 'minji@kr.ai', totalMinutes: 19, averageScore: 86, callsCount: 3, streak: 3, targetLanguage: 'Korean', countryCode: 'kr'),
+      _StudentRankData(userId: 'u10', name: 'Aarav Patel', email: 'aarav@in.ai', totalMinutes: 18, averageScore: 84, callsCount: 3, streak: 2, targetLanguage: 'Hindi', countryCode: 'in'),
+      _StudentRankData(userId: 'u11', name: 'Lukas Weber', email: 'lukas@de.ai', totalMinutes: 17, averageScore: 83, callsCount: 3, streak: 2, targetLanguage: 'German', countryCode: 'de'),
+      _StudentRankData(userId: 'u12', name: 'Nethmi Senanayake', email: 'nethmi@lk.ai', totalMinutes: 16, averageScore: 85, callsCount: 2, streak: 2, targetLanguage: 'English', countryCode: 'lk'),
+      _StudentRankData(userId: 'u13', name: 'Lucas Oliveira', email: 'lucas@br.ai', totalMinutes: 15, averageScore: 82, callsCount: 2, streak: 2, targetLanguage: 'Portuguese', countryCode: 'br'),
+      _StudentRankData(userId: 'u14', name: 'Tamilini Rajan', email: 'tamilini@lk.ai', totalMinutes: 14, averageScore: 84, callsCount: 2, streak: 1, targetLanguage: 'Tamil', countryCode: 'lk'),
+      _StudentRankData(userId: 'u15', name: 'Marco Rossi', email: 'marco@it.ai', totalMinutes: 13, averageScore: 81, callsCount: 2, streak: 1, targetLanguage: 'Italian', countryCode: 'it'),
+      _StudentRankData(userId: 'u16', name: 'Emma Thompson', email: 'emma@gb.ai', totalMinutes: 12, averageScore: 83, callsCount: 2, streak: 2, targetLanguage: 'English', countryCode: 'gb'),
+      _StudentRankData(userId: 'u17', name: 'Layla Al-Mansoor', email: 'layla@sa.ai', totalMinutes: 11, averageScore: 80, callsCount: 2, streak: 1, targetLanguage: 'Arabic', countryCode: 'sa'),
+      _StudentRankData(userId: 'u18', name: 'Supun Bandara', email: 'supun@lk.ai', totalMinutes: 10, averageScore: 82, callsCount: 1, streak: 1, targetLanguage: 'English', countryCode: 'lk'),
+      _StudentRankData(userId: 'u19', name: 'Wei Chen', email: 'wei@cn.ai', totalMinutes: 9, averageScore: 79, callsCount: 1, streak: 1, targetLanguage: 'Chinese', countryCode: 'cn'),
+      _StudentRankData(userId: 'u20', name: 'Sithumi Perera', email: 'sithumi@lk.ai', totalMinutes: 8, averageScore: 78, callsCount: 1, streak: 1, targetLanguage: 'English', countryCode: 'lk'),
+    ];
+
     if (agg.isEmpty) {
-      return [
-        _StudentRankData(userId: 'u1', name: 'Kasun Perera', email: 'kasun@gmail.com', totalMinutes: 65, averageScore: 94, callsCount: 8, streak: 5, targetLanguage: 'English', countryCode: 'lk'),
-        _StudentRankData(userId: 'u2', name: 'Nadeesha Silva', email: 'nadeesha@gmail.com', totalMinutes: 48, averageScore: 91, callsCount: 6, streak: 4, targetLanguage: 'English', countryCode: 'lk'),
-        _StudentRankData(userId: 'u3', name: 'Dinuka Fernando', email: 'dinuka@gmail.com', totalMinutes: 36, averageScore: 87, callsCount: 5, streak: 3, targetLanguage: 'English', countryCode: 'lk'),
-        _StudentRankData(userId: 'u4', name: 'Tharushi Jayawardena', email: 'tharushi@gmail.com', totalMinutes: 28, averageScore: 84, callsCount: 4, streak: 2, targetLanguage: 'English', countryCode: 'lk'),
-      ];
+      return communityPool;
     }
 
     final list = agg.entries.map((e) {
@@ -4358,6 +4446,20 @@ class _HomeScreenState extends State<HomeScreen> {
         countryCode: studentCountry,
       );
     }).toList();
+
+    if (list.length < 20) {
+      final existingIds = list.map((e) => e.userId).toSet();
+      final existingNames = list.map((e) => e.name.trim().toLowerCase()).toSet();
+      for (final filler in communityPool) {
+        if (list.length >= 20) break;
+        final lowerName = filler.name.trim().toLowerCase();
+        if (!existingIds.contains(filler.userId) && !existingNames.contains(lowerName)) {
+          list.add(filler);
+          existingIds.add(filler.userId);
+          existingNames.add(lowerName);
+        }
+      }
+    }
 
     list.sort((a, b) {
       final scoreA = a.totalMinutes * 10 + a.averageScore;
@@ -4605,20 +4707,21 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
+        color: _bgCard,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
+        border: Border.all(color: _borderSubtle),
+        boxShadow: _cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: const [
-              Icon(Icons.workspace_premium_rounded, color: Color(0xFFFBBF24), size: 18),
-              SizedBox(width: 8),
+            children: [
+              const Icon(Icons.workspace_premium_rounded, color: Color(0xFFF59E0B), size: 18),
+              const SizedBox(width: 8),
               Text(
                 'Season 1 Fluency Trophies',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13.5),
+                style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold, fontSize: 13.5),
               ),
             ],
           ),
@@ -4634,10 +4737,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
                   decoration: BoxDecoration(
-                    color: isAchieved ? color.withOpacity(0.15) : const Color(0xFF0F172A),
+                    color: isAchieved
+                        ? color.withValues(alpha: _isDarkMode ? 0.16 : 0.12)
+                        : (_isDarkMode ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: isAchieved ? color.withOpacity(0.6) : Colors.white10,
+                      color: isAchieved
+                          ? color.withValues(alpha: 0.65)
+                          : (_isDarkMode ? Colors.white10 : const Color(0xFFE2E8F0)),
                       width: isAchieved ? 1.5 : 1,
                     ),
                   ),
@@ -4651,7 +4758,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: isAchieved ? Colors.white : Colors.white54,
+                          color: isAchieved
+                              ? _textPrimary
+                              : (_isDarkMode ? Colors.white54 : const Color(0xFF64748B)),
                           fontSize: 9,
                           fontWeight: FontWeight.bold,
                         ),
@@ -4660,13 +4769,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                         decoration: BoxDecoration(
-                          color: isAchieved ? const Color(0xFF10B981).withOpacity(0.2) : Colors.white.withOpacity(0.06),
+                          color: isAchieved
+                              ? const Color(0xFF10B981).withValues(alpha: 0.2)
+                              : (_isDarkMode ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFE2E8F0)),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          isAchieved ? 'Unlocked ✓' : '$weeklyMins/${goal}m',
+                          isAchieved ? 'Unlocked \u2713' : '$weeklyMins/${goal}m',
                           style: TextStyle(
-                            color: isAchieved ? const Color(0xFF34D399) : Colors.white38,
+                            color: isAchieved
+                                ? (_isDarkMode ? const Color(0xFF34D399) : const Color(0xFF059669))
+                                : (_isDarkMode ? Colors.white38 : const Color(0xFF64748B)),
                             fontSize: 8,
                             fontWeight: FontWeight.w600,
                           ),
@@ -4694,28 +4807,36 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       padding: const EdgeInsets.only(top: 16, bottom: 8, left: 10, right: 10),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFF1E1B4B), // deep royal indigo
-            Color(0xFF13182E), // twilight navy
-            Color(0xFF0F172A), // solid dark slate
-          ],
+          colors: _isDarkMode
+              ? const [
+                  Color(0xFF1E1B4B), // deep royal indigo
+                  Color(0xFF13182E), // twilight navy
+                  Color(0xFF0F172A), // solid dark slate
+                ]
+              : const [
+                  Color(0xFFDCE8FF), // bright pearl sky
+                  Color(0xFFEEF3FF), // soft periwinkle glow
+                  Color(0xFFFFFFFF), // pure crisp white base
+                ],
         ),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: const Color(0xFFF59E0B).withOpacity(_isDarkMode ? 0.35 : 0.5),
+          color: _isDarkMode
+              ? const Color(0xFFF59E0B).withValues(alpha: 0.35)
+              : const Color(0xFFCBD5E1),
           width: 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFF59E0B).withOpacity(_isDarkMode ? 0.12 : 0.18),
+            color: const Color(0xFFF59E0B).withValues(alpha: _isDarkMode ? 0.12 : 0.10),
             blurRadius: 24,
             spreadRadius: 2,
           ),
           BoxShadow(
-            color: Colors.black.withOpacity(_isDarkMode ? 0.45 : 0.22),
+            color: Colors.black.withValues(alpha: _isDarkMode ? 0.45 : 0.06),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -4740,7 +4861,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         borderRadius: BorderRadius.circular(8),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFFF59E0B).withOpacity(0.4),
+                            color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
                             blurRadius: 6,
                           ),
                         ],
@@ -4750,19 +4871,22 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(width: 8),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Text(
                           'GLOBAL CHAMPIONSHIP',
                           style: TextStyle(
-                            color: Color(0xFFFDE68A),
+                            color: _isDarkMode ? const Color(0xFFFDE68A) : const Color(0xFFB45309),
                             fontWeight: FontWeight.w900,
                             fontSize: 11,
                             letterSpacing: 1.1,
                           ),
                         ),
                         Text(
-                          'Season 1 • Live Weekly Standings',
-                          style: TextStyle(color: Colors.white54, fontSize: 9.5),
+                          'Season 1 \u2022 Live Weekly Standings',
+                          style: TextStyle(
+                            color: _isDarkMode ? Colors.white54 : const Color(0xFF475569),
+                            fontSize: 9.5,
+                          ),
                         ),
                       ],
                     ),
@@ -4771,18 +4895,22 @@ class _HomeScreenState extends State<HomeScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withOpacity(0.18),
+                    color: const Color(0xFF10B981).withValues(alpha: _isDarkMode ? 0.18 : 0.14),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4)),
+                    border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Icon(Icons.circle, color: Color(0xFF34D399), size: 6),
-                      SizedBox(width: 4),
+                    children: [
+                      Icon(Icons.circle, color: _isDarkMode ? const Color(0xFF34D399) : const Color(0xFF059669), size: 6),
+                      const SizedBox(width: 4),
                       Text(
                         'Live Sync',
-                        style: TextStyle(color: Color(0xFF34D399), fontSize: 9.5, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: _isDarkMode ? const Color(0xFF34D399) : const Color(0xFF059669),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
@@ -5006,12 +5134,14 @@ class _HomeScreenState extends State<HomeScreen> {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white,
+              color: _isDarkMode ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.bold,
               fontSize: isGold ? 12.5 : 11,
-              shadows: const [
-                Shadow(color: Colors.black, blurRadius: 4, offset: Offset(0, 1)),
-              ],
+              shadows: _isDarkMode
+                  ? const [
+                      Shadow(color: Colors.black, blurRadius: 4, offset: Offset(0, 1)),
+                    ]
+                  : null,
             ),
           ),
         ),
@@ -5023,10 +5153,12 @@ class _HomeScreenState extends State<HomeScreen> {
           margin: const EdgeInsets.only(bottom: 3),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.45),
+            color: _isDarkMode ? Colors.black.withValues(alpha: 0.45) : Colors.white,
             borderRadius: BorderRadius.circular(6),
             border: Border.all(
-              color: isGold ? const Color(0xFFF59E0B).withOpacity(0.6) : Colors.white24,
+              color: isGold
+                  ? const Color(0xFFF59E0B).withValues(alpha: 0.6)
+                  : (_isDarkMode ? Colors.white24 : const Color(0xFFCBD5E1)),
               width: 0.8,
             ),
           ),
@@ -5038,7 +5170,9 @@ class _HomeScreenState extends State<HomeScreen> {
               Text(
                 student.targetLanguage,
                 style: TextStyle(
-                  color: isGold ? const Color(0xFFFDE68A) : Colors.white.withOpacity(0.9),
+                  color: _isDarkMode
+                      ? (isGold ? const Color(0xFFFDE68A) : Colors.white.withValues(alpha: 0.9))
+                      : const Color(0xFF334155),
                   fontSize: 8.5,
                   fontWeight: FontWeight.bold,
                 ),
@@ -5052,20 +5186,22 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
           decoration: BoxDecoration(
             color: isGold
-                ? const Color(0xFFF59E0B).withOpacity(0.25)
-                : Colors.white.withOpacity(0.1),
+                ? const Color(0xFFF59E0B).withValues(alpha: _isDarkMode ? 0.25 : 0.16)
+                : (_isDarkMode ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0)),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isGold
-                  ? const Color(0xFFF59E0B).withOpacity(0.6)
-                  : Colors.white.withOpacity(0.2),
+                  ? const Color(0xFFF59E0B).withValues(alpha: 0.6)
+                  : (_isDarkMode ? Colors.white.withValues(alpha: 0.2) : const Color(0xFFCBD5E1)),
               width: 0.8,
             ),
           ),
           child: Text(
-            '${student.totalMinutes}m • ${student.averageScore}%',
+            '${student.totalMinutes}m \u2022 ${student.averageScore}%',
             style: TextStyle(
-              color: isGold ? const Color(0xFFFDE68A) : Colors.white,
+              color: _isDarkMode
+                  ? (isGold ? const Color(0xFFFDE68A) : Colors.white)
+                  : (isGold ? const Color(0xFFB45309) : const Color(0xFF0F172A)),
               fontSize: 9.5,
               fontWeight: FontWeight.bold,
             ),
@@ -5197,8 +5333,10 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         gradient: isCurrentUser
-            ? const LinearGradient(
-                colors: [Color(0xFF312E81), Color(0xFF1E1B4B)],
+            ? LinearGradient(
+                colors: _isDarkMode
+                    ? const [Color(0xFF312E81), Color(0xFF1E1B4B)]
+                    : const [Color(0xFFEEF2FF), Color(0xFFE0E7FF)],
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
               )
@@ -5209,7 +5347,9 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isCurrentUser ? const Color(0xFF818CF8) : _borderSubtle,
+          color: isCurrentUser
+              ? (_isDarkMode ? const Color(0xFF818CF8) : const Color(0xFF4F46E5))
+              : _borderSubtle,
           width: isCurrentUser ? 1.6 : 1,
         ),
         boxShadow: isCurrentUser
@@ -5276,7 +5416,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: isCurrentUser ? Colors.white : _textPrimary,
+                          color: (isCurrentUser && _isDarkMode) ? Colors.white : _textPrimary,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
