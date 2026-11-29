@@ -5667,14 +5667,14 @@ export default function StudentWebApp() {
 
           return (
             <header
-              className={`h-16 border-b backdrop-blur-xl sticky top-0 z-40 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 transition-colors ${
+              className={`h-16 border-b backdrop-blur-xl sticky top-0 z-40 px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 transition-colors ${
                 isLight
                   ? "border-slate-200/90 bg-white/95 text-slate-900 shadow-[0_4px_25px_rgba(0,0,0,0.06)]"
                   : "border-slate-800/90 bg-[#0A0F1D]/95 text-slate-100 shadow-[0_4px_25px_rgba(0,0,0,0.5)]"
               }`}
             >
               {/* Left Cluster: Mobile Menu + Active View Pill + Live Command Spotlight Search */}
-              <div className="flex items-center gap-3 flex-1 min-w-0">
+              <div className="flex items-center gap-2.5 flex-1 min-w-0">
                 <button
                   onClick={() => setMobileSidebarOpen(true)}
                   className={`md:hidden p-1.5 rounded-xl border shrink-0 transition-colors ${
@@ -5686,9 +5686,9 @@ export default function StudentWebApp() {
                   <Menu className="w-5 h-5" />
                 </button>
 
-                {/* Active Page Context Badge */}
+                {/* Active Page Context Badge (Only shown on ultra-wide viewports so search never crowds) */}
                 <div
-                  className={`hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl border shrink-0 ${
+                  className={`hidden 2xl:flex items-center gap-2 px-3 py-1.5 rounded-xl border shrink-0 whitespace-nowrap ${
                     isLight ? "bg-slate-100 border-slate-200" : "bg-slate-900/90 border-slate-800"
                   }`}
                 >
@@ -5706,8 +5706,8 @@ export default function StudentWebApp() {
                   </span>
                 </div>
 
-                {/* Upgraded Command Spotlight Search Bar */}
-                <div className="relative flex-1 max-w-xl">
+                {/* Upgraded Command Spotlight Search Bar (True flex layout — zero absolute overlap) */}
+                <div className="relative flex-1 min-w-[140px] max-w-md">
                   <div
                     className={`p-[1px] rounded-2xl transition-all duration-300 ${
                       isSearchFocused || trimmedHeaderSearch
@@ -5718,11 +5718,11 @@ export default function StudentWebApp() {
                     }`}
                   >
                     <div
-                      className={`relative flex items-center rounded-[15px] ${
+                      className={`relative flex items-center rounded-[15px] overflow-hidden ${
                         isLight ? "bg-slate-50" : "bg-[#090E1C]"
                       }`}
                     >
-                      <div className="pl-3.5 pr-2 flex items-center pointer-events-none">
+                      <div className="pl-3 pr-2 flex items-center pointer-events-none shrink-0">
                         <Search
                           className={`w-4 h-4 transition-colors ${
                             isSearchFocused || trimmedHeaderSearch
@@ -5741,11 +5741,11 @@ export default function StudentWebApp() {
                         onBlur={() => setTimeout(() => setIsSearchFocused(false), 180)}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search calls, vocab, grammar..."
-                        className={`w-full bg-transparent py-2 sm:py-2.5 pr-24 text-xs sm:text-[13px] focus:outline-none font-medium ${
+                        className={`flex-1 min-w-0 bg-transparent py-2 sm:py-2.5 pr-2 text-xs sm:text-[13px] focus:outline-none font-medium ${
                           isLight ? "text-slate-900 placeholder-slate-500" : "text-white placeholder-slate-400"
                         }`}
                       />
-                      <div className="absolute right-2.5 flex items-center gap-1.5">
+                      <div className="pr-2.5 flex items-center gap-1.5 shrink-0">
                         {searchQuery ? (
                           <button
                             type="button"
@@ -5762,7 +5762,7 @@ export default function StudentWebApp() {
                         ) : (
                           <>
                             <span
-                              className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold ${
+                              className={`hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold whitespace-nowrap ${
                                 isLight
                                   ? "bg-blue-50 border-blue-200 text-blue-700"
                                   : "bg-cyan-500/15 border-cyan-500/30 text-cyan-300"
@@ -5772,7 +5772,7 @@ export default function StudentWebApp() {
                               <span>{topics.length}+ Calls</span>
                             </span>
                             <kbd
-                              className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md border text-[10px] font-mono shadow-inner ${
+                              className={`hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-md border text-[10px] font-mono shadow-inner whitespace-nowrap ${
                                 isLight
                                   ? "bg-white border-slate-300 text-slate-600"
                                   : "bg-slate-800 border-slate-700 text-slate-300"
@@ -5971,13 +5971,12 @@ export default function StudentWebApp() {
               </div>
 
               {/* Right Cluster: Unified Executive Telemetry Dock + Dark/Light Switcher */}
-              <div className="flex items-center gap-2 shrink-0">
-                {/* Dark / Light Mode Switcher in Logged-In Header */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 whitespace-nowrap">
                 {/* Switch to Public Commercial Landing Page */}
                 <button
                   type="button"
                   onClick={() => setViewMode("landing")}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
                     isLight
                       ? "bg-white border-slate-200 text-slate-700 hover:text-indigo-600 hover:border-indigo-300"
                       : "bg-indigo-500/10 border-indigo-500/30 text-cyan-300 hover:bg-indigo-500/20 hover:border-cyan-400"
@@ -5985,14 +5984,14 @@ export default function StudentWebApp() {
                   title="View Public Commercial Landing Page"
                 >
                   <span>🌐</span>
-                  <span className="hidden sm:inline">Landing Page</span>
+                  <span className="hidden xl:inline">Landing</span>
                 </button>
 
                 {/* Interactive Product Tour Trigger Button */}
                 <button
                   type="button"
                   onClick={() => setIsTourOpen(true)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
                     isLight
                       ? "bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200 text-blue-700 hover:border-blue-300"
                       : "bg-blue-500/10 border-blue-500/30 text-blue-300 hover:bg-blue-500/20"
@@ -6000,14 +5999,14 @@ export default function StudentWebApp() {
                   title="Take Interactive Feature Tour"
                 >
                   <span className="text-sm">✨</span>
-                  <span className="hidden sm:inline">Product Tour</span>
+                  <span className="hidden xl:inline">Tour</span>
                 </button>
 
                 {/* Admin Landing CMS Studio Trigger Button */}
                 <button
                   type="button"
                   onClick={openLandingAdminModal}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
                     isLight
                       ? "bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"
                       : "bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20"
@@ -6015,7 +6014,7 @@ export default function StudentWebApp() {
                   title="Manage Landing Page Announcement, Hero & Telemetry in Admin CMS"
                 >
                   <span>⚙️</span>
-                  <span className="hidden sm:inline">Landing CMS</span>
+                  <span className="hidden xl:inline">CMS</span>
                 </button>
 
                 <div
@@ -6057,7 +6056,7 @@ export default function StudentWebApp() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("settings")}
-                  className={`hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs shadow-sm transition-colors ${
+                  className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs shadow-sm transition-colors ${
                     isLight
                       ? "bg-cyan-50 hover:bg-cyan-100 border-cyan-200 text-slate-800"
                       : "bg-cyan-950/45 hover:bg-cyan-950/70 border-cyan-500/30 text-white"
@@ -6068,15 +6067,14 @@ export default function StudentWebApp() {
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
                   </span>
-                  <span className={`font-mono text-[11px] font-bold ${isLight ? "text-cyan-700" : "text-cyan-300"}`}>
-                    SpeakFlow Neural
+                  <span className={`font-mono text-[11px] font-bold hidden xl:inline ${isLight ? "text-cyan-700" : "text-cyan-300"}`}>
+                    Neural
                   </span>
-                  <span className="text-[10px] text-slate-500">•</span>
                   <span className={`text-[10.5px] font-semibold ${isLight ? "text-emerald-700" : "text-emerald-300"}`}>
                     {nanoWarmupState === "ready"
                       ? "⚡ Nano Ready"
                       : nanoWarmupState === "warming"
-                      ? (nanoDownloadPct > 0 ? `⏳ Warming ${nanoDownloadPct}%` : "⏳ Warming Nano...")
+                      ? (nanoDownloadPct > 0 ? `⏳ ${nanoDownloadPct}%` : "⏳ Warming")
                       : "12ms Edge"}
                   </span>
                 </button>
@@ -6085,12 +6083,18 @@ export default function StudentWebApp() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("achievements")}
-                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold shadow-sm transition-all"
+                  className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 border border-amber-500/35 text-xs font-bold shadow-sm transition-all ${
+                    isLight ? "text-amber-700" : "text-amber-300"
+                  }`}
                   title="View Achievements & Leaderboard"
                 >
-                  <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                  <Flame className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
                   <span>{realAnalytics.streakDays}d</span>
-                  <span className="text-[9px] bg-amber-500/25 text-amber-200 px-1.5 py-0.2 rounded font-black">
+                  <span
+                    className={`text-[9px] px-1.5 py-0.2 rounded font-black ${
+                      isLight ? "bg-amber-500/20 text-amber-800" : "bg-amber-500/25 text-amber-200"
+                    }`}
+                  >
                     {isPremiumMember ? "2x XP" : "1x XP"}
                   </span>
                 </button>
