@@ -322,6 +322,46 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     }
   }
 
+  static const Set<String> _trailingThinkingWords = {
+    'like', 'to', 'the', 'a', 'an', 'is', 'are', 'was', 'were', 'am', 'be',
+    'want', 'need', 'have', 'has', 'had', 'can', 'could', 'would', 'should',
+    'will', 'shall', 'may', 'might', 'because', 'but', 'and', 'or', 'so', 'if',
+    'when', 'that', 'which', 'who', 'what', 'where', 'how', 'for', 'of', 'in',
+    'on', 'at', 'with', 'from', 'by', 'as', 'into', 'about', 'my', 'your',
+    'his', 'her', 'our', 'their', 'this', 'these', 'those', 'very', 'really',
+  };
+
+  int _naturalPauseDelayMs(String text, {required bool isFinalResult}) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return 2200;
+    final words = trimmed
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\w\s]'), '')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.isEmpty) return 2200;
+    final endsIncomplete = _trailingThinkingWords.contains(words.last);
+    if (endsIncomplete || words.length <= 3) {
+      return 3200; // Wait generously (3.2s) when learner pauses mid-thought ("I like...")
+    }
+    return isFinalResult ? 2000 : 2400;
+  }
+
+  void _scheduleUtteranceSubmission(String text, {required bool isFinalResult}) {
+    _silenceTimer?.cancel();
+    if (text.trim().isEmpty) return;
+    final delayMs = _naturalPauseDelayMs(text, isFinalResult: isFinalResult);
+    _silenceTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (_userSpeech.trim().isNotEmpty && !_isProcessing && !_isBotSpeaking && !_callEnded) {
+        final textToSubmit = _userSpeech.trim();
+        _accumulatedSpeech = '';
+        _lastRecognizedWords = '';
+        _handleUserUtterance(textToSubmit);
+      }
+    });
+  }
+
   void _handleSpeechStatus(String status) {
     debugPrint('Speech status: $status');
     if (status == 'listening') {
@@ -334,16 +374,12 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
       if (!_isBotSpeaking && !_isProcessing && !_callEnded && !_isMuted) {
         if (_userSpeech.trim().isNotEmpty) {
-          // If microphone stopped and student spoke, promptly dispatch within 350ms!
-          _silenceTimer?.cancel();
-          _silenceTimer = Timer(const Duration(milliseconds: 350), () {
-            if (_userSpeech.trim().isNotEmpty && !_isProcessing && !_isBotSpeaking && !_callEnded) {
-              final textToSubmit = _userSpeech.trim();
-              _accumulatedSpeech = '';
-              _lastRecognizedWords = '';
-              _handleUserUtterance(textToSubmit);
-            }
-          });
+          // Preserve partial sentence ("I like") and keep mic armed in case student resumes after thinking
+          _accumulatedSpeech = _userSpeech.trim();
+          _scheduleUtteranceSubmission(_accumulatedSpeech, isFinalResult: true);
+          if (_consecutiveSpeechAborts < 2) {
+            _scheduleListeningRestart(delayMs: 180);
+          }
         } else {
           // ALWAYS-ON MICROPHONE: Back off if browser aborted repeatedly (e.g. another tab holds mic lock)
           if (_consecutiveSpeechAborts < 2) {
@@ -1351,11 +1387,16 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
             _consecutiveSpeechAborts = 0;
 
             final currentSegment = result.recognizedWords.trim();
-            final combinedText = _accumulatedSpeech.isEmpty
-                ? currentSegment
-                : currentSegment.isEmpty
-                    ? _accumulatedSpeech
-                    : '$_accumulatedSpeech $currentSegment';
+            final String combinedText;
+            if (_accumulatedSpeech.isEmpty) {
+              combinedText = currentSegment;
+            } else if (currentSegment.isEmpty) {
+              combinedText = _accumulatedSpeech;
+            } else if (currentSegment.toLowerCase().startsWith(_accumulatedSpeech.toLowerCase())) {
+              combinedText = currentSegment;
+            } else {
+              combinedText = '$_accumulatedSpeech $currentSegment';
+            }
 
             final bool wordsChanged = combinedText != _lastRecognizedWords;
             if (wordsChanged) {
@@ -1364,36 +1405,11 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                 _userSpeech = combinedText;
               });
 
-              // Words updated: set responsive 750ms silence timer
-              _silenceTimer?.cancel();
               if (combinedText.isNotEmpty) {
-                _silenceTimer = Timer(const Duration(milliseconds: 750), () {
-                  if (_userSpeech.trim().isNotEmpty && !_isProcessing && !_isBotSpeaking && !_callEnded) {
-                    final textToSubmit = _userSpeech.trim();
-                    _accumulatedSpeech = '';
-                    _lastRecognizedWords = '';
-                    _handleUserUtterance(textToSubmit);
-                  }
-                });
+                _scheduleUtteranceSubmission(combinedText, isFinalResult: result.finalResult);
               }
-            }
-
-            if (result.finalResult && currentSegment.isNotEmpty) {
-              // Final segment recognized: promptly submit in 350ms
-              if (_accumulatedSpeech.isEmpty) {
-                _accumulatedSpeech = currentSegment;
-              } else if (!_accumulatedSpeech.contains(currentSegment)) {
-                _accumulatedSpeech = '$_accumulatedSpeech $currentSegment';
-              }
-              _silenceTimer?.cancel();
-              _silenceTimer = Timer(const Duration(milliseconds: 350), () {
-                if (_userSpeech.trim().isNotEmpty && !_isProcessing && !_isBotSpeaking && !_callEnded) {
-                  final textToSubmit = _userSpeech.trim();
-                  _accumulatedSpeech = '';
-                  _lastRecognizedWords = '';
-                  _handleUserUtterance(textToSubmit);
-                }
-              });
+            } else if (result.finalResult && combinedText.isNotEmpty) {
+              _scheduleUtteranceSubmission(combinedText, isFinalResult: true);
             }
           },
         );

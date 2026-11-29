@@ -2818,6 +2818,8 @@ export default function StudentWebApp() {
   const recognitionRef = useRef<any>(null);
   const proactiveNudgeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const speechDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingTranscriptRef = useRef<string>("");
+  const sessionTranscriptRef = useRef<string>("");
   const postSpeechListenTimerRef = useRef<NodeJS.Timeout | null>(null);
   const ttsSessionIdRef = useRef<number>(0);
   const lastBotSpokenTextRef = useRef<string>("");
@@ -3626,6 +3628,8 @@ export default function StudentWebApp() {
       clearTimeout(speechDebounceTimerRef.current);
       speechDebounceTimerRef.current = null;
     }
+    pendingTranscriptRef.current = "";
+    sessionTranscriptRef.current = "";
     if (proactiveNudgeTimerRef.current) {
       clearTimeout(proactiveNudgeTimerRef.current);
       proactiveNudgeTimerRef.current = null;
@@ -4082,14 +4086,24 @@ export default function StudentWebApp() {
             }
           }
 
-          const liveWords = (finalText + interimText).trim();
-          if (!liveWords) return;
+          const sessionLive = (finalText + interimText).trim();
+          if (!sessionLive) return;
+          sessionTranscriptRef.current = sessionLive;
+
+          const pendingPrefix = pendingTranscriptRef.current.trim();
+          const liveWords = !pendingPrefix
+            ? sessionLive
+            : sessionLive.toLowerCase().startsWith(pendingPrefix.toLowerCase())
+            ? sessionLive
+            : `${pendingPrefix} ${sessionLive}`.trim();
 
           if (isAcousticEchoOfBot(liveWords)) {
             if (speechDebounceTimerRef.current) {
               clearTimeout(speechDebounceTimerRef.current);
               speechDebounceTimerRef.current = null;
             }
+            pendingTranscriptRef.current = "";
+            sessionTranscriptRef.current = "";
             setUserCaption("");
             setIsUserSpeaking(false);
             isUserSpeakingRef.current = false;
@@ -4110,10 +4124,30 @@ export default function StudentWebApp() {
           isUserSpeakingRef.current = true;
 
           const hasFinalPhrase = Boolean(finalText.trim());
-          const phraseToSubmit = finalText.trim() || (interimText.trim().length >= 3 ? interimText.trim() : "");
+          const combinedFinal = finalText.trim()
+            ? (pendingPrefix && !finalText.trim().toLowerCase().startsWith(pendingPrefix.toLowerCase())
+                ? `${pendingPrefix} ${finalText.trim()}`.trim()
+                : finalText.trim())
+            : "";
+          const phraseToSubmit = combinedFinal || (liveWords.length >= 3 ? liveWords : "");
           if (phraseToSubmit) {
             if (speechDebounceTimerRef.current) clearTimeout(speechDebounceTimerRef.current);
-            const debounceMs = hasFinalPhrase ? 850 : 1450;
+            const wordsForPause = phraseToSubmit.toLowerCase().replace(/[^\w\s]/g, "").split(/\s+/).filter(Boolean);
+            const lastWord = wordsForPause[wordsForPause.length - 1] || "";
+            const trailingConnectors = new Set([
+              "like", "to", "the", "a", "an", "is", "are", "was", "were", "am", "be",
+              "want", "need", "have", "has", "had", "can", "could", "would", "should",
+              "will", "shall", "may", "might", "because", "but", "and", "or", "so", "if",
+              "when", "that", "which", "who", "what", "where", "how", "for", "of", "in",
+              "on", "at", "with", "from", "by", "as", "into", "about", "my", "your",
+              "his", "her", "our", "their", "this", "these", "those", "very", "really",
+            ]);
+            const debounceMs =
+              wordsForPause.length <= 3 || trailingConnectors.has(lastWord)
+                ? 3200
+                : hasFinalPhrase
+                ? 2000
+                : 2400;
             speechDebounceTimerRef.current = setTimeout(() => {
               if (
                 isListeningIntentRef.current &&
@@ -4125,6 +4159,8 @@ export default function StudentWebApp() {
                 phraseToSubmit.length >= 2 &&
                 !isAcousticEchoOfBot(phraseToSubmit)
               ) {
+                pendingTranscriptRef.current = "";
+                sessionTranscriptRef.current = "";
                 console.info(`[Web STT] Submitting speech (${hasFinalPhrase ? "final" : "interim"}):`, phraseToSubmit);
                 handleUserSpeechRef.current(phraseToSubmit);
               }
@@ -4189,6 +4225,17 @@ export default function StudentWebApp() {
 
         recognition.onend = () => {
           if (recognitionRef.current !== recognition) return;
+          // Preserve spoken fragment across browser silence-restart while waiting for student to finish thinking
+          const carried = sessionTranscriptRef.current.trim();
+          if (carried && speechDebounceTimerRef.current) {
+            const prev = pendingTranscriptRef.current.trim();
+            pendingTranscriptRef.current = !prev
+              ? carried
+              : carried.toLowerCase().startsWith(prev.toLowerCase())
+              ? carried
+              : `${prev} ${carried}`.trim();
+          }
+          sessionTranscriptRef.current = "";
           setIsUserSpeaking(false);
           isUserSpeakingRef.current = false;
           if (consecutiveSttFailuresRef.current >= 2) {
@@ -4217,7 +4264,7 @@ export default function StudentWebApp() {
               } catch (endRestartErr) {
                 console.warn("[Web STT] Restart on end skipped:", endRestartErr);
               }
-            }, 220);
+            }, 180);
           }
         };
 
@@ -4239,6 +4286,8 @@ export default function StudentWebApp() {
       clearTimeout(speechDebounceTimerRef.current);
       speechDebounceTimerRef.current = null;
     }
+    pendingTranscriptRef.current = "";
+    sessionTranscriptRef.current = "";
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onstart = null;
