@@ -202,8 +202,23 @@
       }
     }
 
+    function hasLocalSpeechVoice(lang) {
+      try {
+        if (!('speechSynthesis' in window)) return false;
+        const prefix = String(lang || 'en-US').toLowerCase().split(/[-_]/)[0];
+        const voices = window.speechSynthesis.getVoices() || [];
+        return voices.some((v) => String(v.lang || '').toLowerCase().startsWith(prefix));
+      } catch (_) {
+        return false;
+      }
+    }
+
     // High-fidelity Multilingual Voice Synthesis for AI Coach Voice (All 20 Languages)
     function destroyCoachAudio() {
+      if (window._coachAbortController) {
+        try { window._coachAbortController.abort(); } catch (_) {}
+        window._coachAbortController = null;
+      }
       if (window._coachAudio) {
         try {
           window._coachAudio.onplaying = null;
@@ -215,6 +230,10 @@
           window._coachAudio.load();
           window._coachAudio = null;
         } catch (_) {}
+      }
+      if (window._coachBlobUrl) {
+        try { URL.revokeObjectURL(window._coachBlobUrl); } catch (_) {}
+        window._coachBlobUrl = null;
       }
     }
 
@@ -308,67 +327,100 @@
         const rawCoach = String(coach || 'alex');
         const isOfflineOnly = rawCoach.endsWith('_offline');
         const cleanCoach = rawCoach.replace(/_offline$/, '');
+        const localVoiceReady = hasLocalSpeechVoice(lang);
 
-        // In Offline / In-Flight Mode, speak instantaneously via local speechSynthesis (0ms wait, zero network calls!)
+        // In Offline Mode or during Edge TTS cooldown (when browser has a native local voice), speak in 0ms!
         if (isOfflineOnly) {
           triggerSingleFallback("offline_local_tts");
           return;
         }
+        if (localVoiceReady && window._edgeTtsCooldownUntil && Date.now() < window._edgeTtsCooldownUntil) {
+          triggerSingleFallback("cooldown_local_tts");
+          return;
+        }
 
-        // PRIMARY: Stream Microsoft Edge Neural TTS directly from Next.js server (Port 3001)
+        // PRIMARY: Fetch Microsoft Edge Neural TTS with fast 1.8s local-voice fallback race
+        const ttsBaseUrl = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+          ? 'http://localhost:3001'
+          : 'https://speakflow-hybrid-ai.vercel.app';
         const coachParam = encodeURIComponent(cleanCoach);
         const genderParam = encodeURIComponent(gender || 'female');
-        const ttsUrl = 'http://localhost:3001/api/tts?text=' + encodeURIComponent(text) + '&coach=' + coachParam + '&gender=' + genderParam + '&language=' + encodeURIComponent(lang || 'English');
-        
-        const audio = new Audio(ttsUrl);
-        audio.crossOrigin = 'anonymous';
-        audio.volume = 1.0;
-        window._coachAudio = audio;
+        const ttsUrl = ttsBaseUrl + '/api/tts?text=' + encodeURIComponent(text) + '&coach=' + coachParam + '&gender=' + genderParam + '&language=' + encodeURIComponent(lang || 'English');
+        const ttsTimeoutMs = localVoiceReady ? 1800 : 4000;
 
-        audio.onplaying = function() {
-          if (fallbackActivated || speechId !== window._activeSpeechId) { destroyCoachAudio(); return; }
-          notifySpeechStarted();
-        };
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        window._coachAbortController = controller;
 
-        audio.ontimeupdate = function() {
-          if (fallbackActivated || speechId !== window._activeSpeechId) { destroyCoachAudio(); return; }
-          if (audio.currentTime > 0.04) {
-            notifySpeechStarted();
-          }
-        };
-
-        audio.onended = function() {
-          if (!fallbackActivated) finishSpeech("track_ended");
-        };
-
-        audio.onerror = function(err) {
-          console.warn("🔊 Edge Neural TTS error, switching to local speech synthesis:", err);
-          triggerSingleFallback("error_fallback");
-        };
-
-        // Generous 7-second network buffering timeout: if TTS stream stalls, kill audio & fall back cleanly
         loadTimeout = setTimeout(function() {
           if (!hasStarted && !hasEnded && !fallbackActivated && speechId === window._activeSpeechId) {
-            console.info("🔊 Edge Neural TTS slow (>7s), switching smoothly to local speech voice.");
+            if (localVoiceReady) {
+              window._edgeTtsCooldownUntil = Date.now() + 60000;
+            }
+            console.info("🔊 Edge Neural TTS slow (>" + (ttsTimeoutMs / 1000) + "s), switching immediately to local speech voice.");
             triggerSingleFallback("buffer_timeout_fallback");
           }
-        }, 7000);
+        }, ttsTimeoutMs);
 
-        const playPromise = audio.play();
-        if (playPromise !== undefined) {
-          playPromise.then(function() {
-            if (fallbackActivated || speechId !== window._activeSpeechId) {
-              destroyCoachAudio();
+        fetch(ttsUrl, controller ? { signal: controller.signal } : undefined)
+          .then(function(response) {
+            if (!response.ok) throw new Error("TTS HTTP " + response.status);
+            return response.blob();
+          })
+          .then(function(blob) {
+            if (fallbackActivated || hasStarted || hasEnded || speechId !== window._activeSpeechId) return;
+            if (!blob || blob.size === 0) throw new Error("Empty TTS blob");
+
+            const blobUrl = URL.createObjectURL(blob);
+            window._coachBlobUrl = blobUrl;
+            const audio = new Audio(blobUrl);
+            audio.volume = 1.0;
+            window._coachAudio = audio;
+
+            audio.onplaying = function() {
+              if (fallbackActivated || speechId !== window._activeSpeechId) { destroyCoachAudio(); return; }
+              notifySpeechStarted();
+            };
+
+            audio.ontimeupdate = function() {
+              if (fallbackActivated || speechId !== window._activeSpeechId) { destroyCoachAudio(); return; }
+              if (audio.currentTime > 0.04) {
+                notifySpeechStarted();
+              }
+            };
+
+            audio.onended = function() {
+              if (!fallbackActivated) finishSpeech("track_ended");
+            };
+
+            audio.onerror = function(err) {
+              console.warn("🔊 Edge Neural TTS audio error, switching to local speech synthesis:", err);
+              if (localVoiceReady) window._edgeTtsCooldownUntil = Date.now() + 60000;
+              triggerSingleFallback("error_fallback");
+            };
+
+            const playPromise = audio.play();
+            if (playPromise !== undefined) {
+              playPromise.then(function() {
+                if (fallbackActivated || speechId !== window._activeSpeechId) {
+                  destroyCoachAudio();
+                }
+              }).catch(function(err) {
+                const errName = String(err && err.name || '');
+                if (fallbackActivated || speechId !== window._activeSpeechId || errName === 'AbortError') {
+                  return;
+                }
+                console.warn("audio.play() fallback:", err);
+                triggerSingleFallback("autoplay_fallback");
+              });
             }
-          }).catch(function(err) {
-            const errName = String(err && err.name || '');
-            if (fallbackActivated || speechId !== window._activeSpeechId || errName === 'AbortError') {
-              return;
-            }
-            console.warn("audio.play() fallback:", err);
-            triggerSingleFallback("autoplay_fallback");
+          })
+          .catch(function(err) {
+            if (fallbackActivated || hasStarted || hasEnded || speechId !== window._activeSpeechId) return;
+            if (err && err.name === 'AbortError') return;
+            console.warn("🔊 Edge Neural TTS unavailable, switching to local speech synthesis:", err);
+            if (localVoiceReady) window._edgeTtsCooldownUntil = Date.now() + 60000;
+            triggerSingleFallback("error_fallback");
           });
-        }
       } catch (e) {
         console.error("speakWebText exception:", e);
         window.dispatchEvent(new CustomEvent('coachSpeechEnded'));
@@ -382,6 +434,9 @@
       }
       try {
         window.speechSynthesis.cancel();
+        if (window.speechSynthesis.paused) {
+          try { window.speechSynthesis.resume(); } catch (_) {}
+        }
         const u = new SpeechSynthesisUtterance(text);
         const targetLang = String(lang || 'en-US').toLowerCase();
         const targetPrefix = targetLang.split(/[-_]/)[0];

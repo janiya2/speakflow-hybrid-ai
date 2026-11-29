@@ -1287,6 +1287,7 @@ export default function StudentWebApp() {
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeBlobUrlRef = useRef<string | null>(null);
   const activeTtsAbortRef = useRef<AbortController | null>(null);
+  const edgeTtsCooldownUntilRef = useRef<number>(0);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const speechWatchdogRef = useRef<NodeJS.Timeout | null>(null);
   const [previewingCoachVoiceId, setPreviewingCoachVoiceId] = useState<string | null>(null);
@@ -3696,52 +3697,73 @@ export default function StudentWebApp() {
       }, 450);
     };
 
-    if (!simulateOffline) {
+    const targetLangPrefix = resolveLanguageTag(langName, activeCoachSnap).toLowerCase().split(/[-_]/)[0];
+    const hasLocalVoice =
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window &&
+      window.speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(targetLangPrefix));
+
+    if (!simulateOffline && !(hasLocalVoice && Date.now() < edgeTtsCooldownUntilRef.current)) {
+      let fetchTimer: ReturnType<typeof setTimeout> | null = null;
       try {
         const ttsUrl = `/api/tts?text=${encodeURIComponent(pureText)}&coach=${activeCoachSnap.id}&gender=${activeCoachSnap.gender}&language=${encodeURIComponent(langName)}`;
         const controller = new AbortController();
         activeTtsAbortRef.current = controller;
-        const fetchTimer = setTimeout(() => controller.abort(), 4500);
+        const ttsTimeoutMs = hasLocalVoice ? 1800 : 4000;
+        fetchTimer = setTimeout(() => {
+          if (hasLocalVoice) {
+            edgeTtsCooldownUntilRef.current = Date.now() + 60000;
+          }
+          controller.abort();
+        }, ttsTimeoutMs);
 
-      const response = await fetch(ttsUrl, { signal: controller.signal });
-      clearTimeout(fetchTimer);
+        const response = await fetch(ttsUrl, { signal: controller.signal });
+        if (fetchTimer) { clearTimeout(fetchTimer); fetchTimer = null; }
 
-      if (requestId !== ttsSessionIdRef.current) return;
-
-      if (response.ok) {
-        const audioBlob = await response.blob();
         if (requestId !== ttsSessionIdRef.current) return;
-        if (audioBlob.size > 0) {
-          const blobUrl = URL.createObjectURL(audioBlob);
-          activeBlobUrlRef.current = blobUrl;
-          const audio = new Audio(blobUrl);
-          audio.volume = 1.0;
-          (audio as any).preservesPitch = true;
-          audio.playbackRate = coachSpeechRateRef.current;
-          activeAudioRef.current = audio;
 
-          audio.onplaying = () => onVoiceStart();
-          audio.onended = () => onVoiceEnd();
-          audio.ontimeupdate = () => {
-            if (audio.duration && audio.currentTime >= audio.duration - 0.08) {
-              onVoiceEnd();
-            }
-          };
-          audio.onerror = () => {
-            if (requestId !== ttsSessionIdRef.current) return;
-            if (!hasStartedSpeaking) {
-              fallbackBrowserTts(pureText, langName, onVoiceStart, onVoiceEnd, requestId, activeCoachSnap);
-            } else {
-              onVoiceEnd();
-            }
-          };
+        if (response.ok) {
+          const audioBlob = await response.blob();
+          if (requestId !== ttsSessionIdRef.current) return;
+          if (audioBlob.size > 0) {
+            const blobUrl = URL.createObjectURL(audioBlob);
+            activeBlobUrlRef.current = blobUrl;
+            const audio = new Audio(blobUrl);
+            audio.volume = 1.0;
+            (audio as any).preservesPitch = true;
+            audio.playbackRate = coachSpeechRateRef.current;
+            activeAudioRef.current = audio;
 
-          await audio.play();
-          return;
+            audio.onplaying = () => onVoiceStart();
+            audio.onended = () => onVoiceEnd();
+            audio.ontimeupdate = () => {
+              if (audio.duration && audio.currentTime >= audio.duration - 0.08) {
+                onVoiceEnd();
+              }
+            };
+            audio.onerror = () => {
+              if (requestId !== ttsSessionIdRef.current) return;
+              if (hasLocalVoice) edgeTtsCooldownUntilRef.current = Date.now() + 60000;
+              if (!hasStartedSpeaking) {
+                fallbackBrowserTts(pureText, langName, onVoiceStart, onVoiceEnd, requestId, activeCoachSnap);
+              } else {
+                onVoiceEnd();
+              }
+            };
+
+            await audio.play();
+            return;
+          }
+        } else if (hasLocalVoice) {
+          edgeTtsCooldownUntilRef.current = Date.now() + 60000;
         }
-      }
       } catch (_) {
+        if (hasLocalVoice) {
+          edgeTtsCooldownUntilRef.current = Date.now() + 60000;
+        }
         if (requestId !== ttsSessionIdRef.current) return;
+      } finally {
+        if (fetchTimer) clearTimeout(fetchTimer);
       }
     }
 
