@@ -140,6 +140,59 @@ function getCacheDir(): string {
   return localCache;
 }
 
+const VOICE_FALLBACK_MAP: Record<string, string> = {
+  "ar-EG-ShakirNeural": "ar-SA-HamedNeural",
+  "ar-EG-SalmaNeural": "ar-SA-ZariyahNeural",
+  "nl-NL-FennaNeural": "nl-NL-ColetteNeural",
+  "en-US-JennyNeural": "en-US-AriaNeural",
+  "en-GB-SoniaNeural": "en-GB-LibbyNeural",
+  "en-GB-RyanNeural": "en-US-GuyNeural",
+  "zh-CN-XiaoxiaoNeural": "zh-CN-XiaoyiNeural",
+  "zh-CN-YunxiNeural": "zh-CN-YunjianNeural",
+};
+
+async function runSingleEdgeAttempt(
+  text: string,
+  voice: string,
+  rate: string,
+  pitch: string,
+  volume: string,
+  timeoutMs: number
+): Promise<Buffer> {
+  const tts = new MsEdgeTTS();
+  let timeoutTimer: NodeJS.Timeout | null = null;
+  try {
+    const synthPromise = (async () => {
+      await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(text, { rate, pitch, volume });
+      return new Promise<Buffer>((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        audioStream.on("data", (chunk: Buffer) => chunks.push(chunk));
+        audioStream.on("end", () => {
+          const fullBuffer = Buffer.concat(chunks);
+          if (fullBuffer.length > 0) {
+            resolve(fullBuffer);
+          } else {
+            reject(new Error("MsEdgeTTS returned empty audio stream"));
+          }
+        });
+        audioStream.on("error", (err: any) => reject(err));
+      });
+    })();
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutTimer = setTimeout(() => reject(new Error(`MsEdgeTTS synthesis timed out (>${timeoutMs}ms)`)), timeoutMs);
+    });
+
+    return await Promise.race([synthPromise, timeoutPromise]);
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+    try {
+      (tts as any).close?.();
+    } catch (_) { }
+  }
+}
+
 export async function synthesizeEdgeSpeech(
   text: string,
   voice: string,
@@ -177,42 +230,31 @@ export async function synthesizeEdgeSpeech(
     } catch (_) { }
   }
 
-  // 3. Synthesize via pure Node.js MsEdgeTTS with strict 7s timeout & socket cleanup
-  const tts = new MsEdgeTTS();
-  let timeoutTimer: NodeJS.Timeout | null = null;
-  try {
-    const synthPromise = (async () => {
-      await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-      const { audioStream } = tts.toStream(text, { rate, pitch, volume });
-      return new Promise<Buffer>((resolve, reject) => {
-        const chunks: Buffer[] = [];
-        audioStream.on("data", (chunk: Buffer) => chunks.push(chunk));
-        audioStream.on("end", () => {
-          const fullBuffer = Buffer.concat(chunks);
-          if (fullBuffer.length > 0) {
-            try {
-              fs.writeFileSync(filePath, fullBuffer);
-            } catch (_) { }
-            inMemoryCache.set(hash, fullBuffer);
-            resolve(fullBuffer);
-          } else {
-            reject(new Error("MsEdgeTTS returned empty audio stream"));
-          }
-        });
-        audioStream.on("error", (err: any) => reject(err));
-      });
-    })();
+  // 3. Synthesize via MsEdgeTTS with automatic retry & regional voice fallback
+  const fallbackVoice = VOICE_FALLBACK_MAP[voice];
+  const candidateVoices = fallbackVoice ? [voice, fallbackVoice, voice] : [voice, voice];
+  let lastErr: unknown = null;
 
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutTimer = setTimeout(() => reject(new Error("MsEdgeTTS synthesis timed out (>7s)")), 7000);
-    });
-
-    return await Promise.race([synthPromise, timeoutPromise]);
-  } finally {
-    if (timeoutTimer) clearTimeout(timeoutTimer);
+  for (let i = 0; i < candidateVoices.length; i++) {
     try {
-      (tts as any).close?.();
-    } catch (_) { }
+      const fullBuffer = await runSingleEdgeAttempt(
+        text,
+        candidateVoices[i],
+        rate,
+        pitch,
+        volume,
+        i === 0 ? 4500 : 5000
+      );
+      try {
+        fs.writeFileSync(filePath, fullBuffer);
+      } catch (_) { }
+      inMemoryCache.set(hash, fullBuffer);
+      return fullBuffer;
+    } catch (err) {
+      lastErr = err;
+    }
   }
+
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr || "MsEdgeTTS failed"));
 }
 

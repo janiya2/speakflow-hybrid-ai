@@ -11,7 +11,7 @@
 
 > **Live Web App Demo:** [https://speakflow-hybrid-ai.vercel.app](https://speakflow-hybrid-ai.vercel.app) — Click **Judge One-Click Access** on `/login` or the landing CTA for instant evaluation (use a clean Chrome profile / Incognito window with third-party extensions disabled to avoid unrelated extension warnings in DevTools).
 >
-> **Direct Android APK Download (v1.0.6):** [speakflow-ai-v1.0.6.apk (123.7 MB)](https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.6/speakflow-ai-v1.0.6.apk) — Install on Android (`minSdk 26+`); invokes native `com.google.firebase:firebase-ai` `OnDeviceConfig` (`OnDeviceModelOption.PREVIEW`) on AICore devices.
+> **Direct Android APK Download (v1.0.7):** [speakflow-ai-v1.0.7.apk (123.7 MB)](https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.7/speakflow-ai-v1.0.7.apk) — Install on Android (`minSdk 26+`); invokes native `com.google.firebase:firebase-ai` `OnDeviceConfig` (`OnDeviceModelOption.PREVIEW`) on AICore devices.
 
 > **SpeakFlow AI** is a real-time conversational AI language tutor across **20 global languages** built for Google's **#BuildHybridAI 2026** Hackathon. Powered by the **Firebase AI Logic Hybrid Inference SDK** (`firebase/ai` on Web, `firebase_ai` + native Kotlin `com.google.firebase:firebase-ai` `OnDeviceConfig` on Android), it dynamically arbitrates between **On-Device Gemini Nano** (via Chrome Prompt API / Android AICore) and **Cloud Gemini Flash**, backed by an honest zero-network **Local Offline Resilience NLP Core**, 60 FPS interactive video coaches, and dual-tier speech synthesis.
 

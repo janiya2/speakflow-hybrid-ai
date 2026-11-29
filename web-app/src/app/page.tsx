@@ -1316,16 +1316,24 @@ export default function StudentWebApp() {
     const isMale = coachObj.gender === "male";
     const maleNames = [
       "ryan", "guy", "christopher", "george", "daniel", "david", "mark", "andrew", "brian",
-      "steffan", "eric", "roger", "keita", "injoon", "alvaro", "shakir", "valluvar", "sameera",
-      "maarten", "ahmet", "namminh", "ardi", "niwat", "mattias", "male", "man", "homme", "männlich", "masculine"
+      "steffan", "eric", "roger", "keita", "naoki", "injoon", "alvaro", "shakir", "hamed", "maged",
+      "valluvar", "sameera", "henri", "killian", "diego", "antonio", "yunxi", "madhur", "hemant",
+      "ravi", "dmitry", "pavel", "maarten", "frank", "ahmet", "tolga", "namminh", "ardi", "andika",
+      "niwat", "pattara", "mattias", "bengt", "tag", "tad", "tab", "male", "man", "homme", "männlich", "masculine"
     ];
     const femaleNames = [
-      "jenny", "aria", "sonia", "hazel", "libby", "susan", "zira", "ava", "emma", "nanami",
-      "sunhi", "elvira", "salma", "pallavi", "thilini", "fenna", "emel", "hoaimy", "gadis",
-      "premwadee", "sofie", "female", "woman", "girl", "femme", "frau", "donna", "vrouw"
+      "jenny", "aria", "sonia", "hazel", "libby", "susan", "zira", "ava", "emma", "nanami", "mizuki",
+      "ayumi", "sunhi", "seoyeon", "yuna", "elvira", "lucia", "salma", "zariyah", "zeina", "leila",
+      "pallavi", "thilini", "denise", "katja", "elsa", "francisca", "xiaoxiao", "swara", "kalpana",
+      "lekha", "heera", "svetlana", "irina", "fenna", "colette", "emel", "hoaimy", "gadis", "premwadee",
+      "sofie", "taf", "tac", "female", "woman", "girl", "femme", "frau", "donna", "vrouw"
     ];
 
     const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+    const nonLatinPrefixes = new Set(["si", "ta", "hi", "ar", "ja", "ko", "zh", "ru", "th"]);
+    if (langVoices.length === 0 && nonLatinPrefixes.has(prefix)) {
+      return null;
+    }
     const pool = langVoices.length > 0 ? langVoices : voices;
 
     // 1. Prefer exact locale (e.g. en-GB vs en-US) AND strict gender match
@@ -1348,22 +1356,16 @@ export default function StudentWebApp() {
     });
     if (anyGenderMatchInLang) return anyGenderMatchInLang;
 
-    // 3. Strict gender match across ANY installed browser voice (NEVER cross gender!)
-    const anyGenderMatchGlobal = voices.find((v) => {
-      const n = v.name.toLowerCase();
-      return isMale
-        ? maleNames.some((m) => n.includes(m)) && !femaleNames.some((f) => n.includes(f))
-        : femaleNames.some((f) => n.includes(f)) && !maleNames.some((m) => n.includes(m));
-    });
-    if (anyGenderMatchGlobal) return anyGenderMatchGlobal;
-
-    // 4. If male coach, explicitly reject known female voices
-    if (isMale) {
-      const nonFemale = pool.find((v) => !femaleNames.some((f) => v.name.toLowerCase().includes(f)));
-      if (nonFemale) return nonFemale;
+    // 3. Stay strictly inside target language voices if any exist; avoid forcing an English voice on non-Latin languages
+    if (langVoices.length > 0) {
+      if (isMale) {
+        const nonFemaleInLang = langVoices.find((v) => !femaleNames.some((f) => v.name.toLowerCase().includes(f)));
+        if (nonFemaleInLang) return nonFemaleInLang;
+      }
+      return langVoices[0];
     }
 
-    return pool[0];
+    return null;
   };
 
   const handlePreviewCoachVoice = async (e: React.MouseEvent, coach: CoachModel) => {
@@ -3750,7 +3752,7 @@ export default function StudentWebApp() {
         const ttsUrl = `/api/tts?text=${encodeURIComponent(pureText)}&coach=${activeCoachSnap.id}&gender=${activeCoachSnap.gender}&language=${encodeURIComponent(langName)}`;
         const controller = new AbortController();
         activeTtsAbortRef.current = controller;
-        const ttsTimeoutMs = hasLocalVoice ? 1800 : 4000;
+        const ttsTimeoutMs = hasLocalVoice ? 4000 : 5500;
         fetchTimer = setTimeout(() => {
           if (hasLocalVoice) {
             edgeTtsCooldownUntilRef.current = Date.now() + 60000;
@@ -3940,7 +3942,7 @@ export default function StudentWebApp() {
     const msSinceBotFinished = Date.now() - lastBotFinishTimeRef.current;
 
     // If very soon (<900ms) after bot finished and words are inside bot speech, it's speaker tail echo
-    if (msSinceBotFinished < 900 && cleanBot.includes(cleanSpoken)) {
+    if (msSinceBotFinished < 900 && cleanSpoken.length >= 8 && cleanBot.includes(cleanSpoken)) {
       return true;
     }
 
@@ -3961,7 +3963,7 @@ export default function StudentWebApp() {
       const coachLeadInOnly = (lastBotSpokenTextRef.current || "")
         .split(/say:|repeat:|repeating/i)[0]
         .toLowerCase()
-        .replace(/[^\w\s]/g, "")
+        .replace(/[.,/#!$%^&*;:{}=\-_~`()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "")
         .replace(/\s+/g, " ")
         .trim();
       if (coachLeadInOnly && coachLeadInOnly.includes(cleanSpoken)) {
@@ -4140,8 +4142,9 @@ export default function StudentWebApp() {
               "on", "at", "with", "from", "by", "as", "into", "about", "my", "your",
               "his", "her", "our", "their", "this", "these", "those", "very", "really",
             ]);
+            const hasNonSpacedScript = /[\u3040-\u30ff\u4e00-\u9fff\u0e00-\u0e7f]/.test(phraseToSubmit);
             const debounceMs =
-              wordsForPause.length <= 3 || trailingConnectors.has(lastWord)
+              ((wordsForPause.length <= 3 && !(hasNonSpacedScript && phraseToSubmit.trim().length >= 10)) || trailingConnectors.has(lastWord))
                 ? 3200
                 : hasFinalPhrase
                 ? 2000

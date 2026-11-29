@@ -345,11 +345,16 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   int _naturalPauseDelayMs(String text, {required bool isFinalResult}) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return 2200;
-    final words = _normalizeForSpeechCompare(trimmed)
+    final normalized = _normalizeForSpeechCompare(trimmed);
+    final words = normalized
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .toList();
     if (words.isEmpty) return 2200;
+    final hasNonSpacedScript = RegExp(r'[\u3040-\u30ff\u4e00-\u9fff\u0e00-\u0e7f]').hasMatch(normalized);
+    if (hasNonSpacedScript && normalized.length >= 10) {
+      return isFinalResult ? 1900 : 2300;
+    }
     final endsIncomplete = _trailingThinkingWords.contains(words.last);
     if (endsIncomplete || words.length <= 3) {
       return 3200; // Wait generously (3.2s) when learner pauses mid-thought ("I like...")
@@ -1400,13 +1405,22 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
         String localeId = defaultLocaleId;
         try {
           final locales = await _speech.locales();
-          final targetPrefix = langCode.split('-').first.toLowerCase();
-          final found = locales.where((l) {
+          final targetFull = langCode.toLowerCase();
+          final targetPrefix = targetFull.split('-').first;
+          final exact = locales.where((l) {
             final loc = l.localeId.toLowerCase().replaceAll('_', '-');
-            return loc.startsWith(targetPrefix);
+            return loc == targetFull;
           }).toList();
-          if (found.isNotEmpty) {
-            localeId = found.first.localeId;
+          if (exact.isNotEmpty) {
+            localeId = exact.first.localeId;
+          } else {
+            final found = locales.where((l) {
+              final loc = l.localeId.toLowerCase().replaceAll('_', '-');
+              return loc == targetPrefix || loc.startsWith('$targetPrefix-');
+            }).toList();
+            if (found.isNotEmpty) {
+              localeId = found.first.localeId;
+            }
           }
         } catch (e) {
           debugPrint('Locale resolution fallback: $e');

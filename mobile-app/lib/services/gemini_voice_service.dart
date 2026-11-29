@@ -537,13 +537,13 @@ IMPORTANT LOGIC RULES:
    - Set "explanation": concise 1-sentence tip
    - Set "targetPhrase": the exact natural corrected sentence in $targetLanguage to repeat
    - Set "spokenReply": "$correctionTemplate" (Replace [exact targetPhrase] with your actual targetPhrase)
-   - CRITICAL: spokenReply MUST BE 100% in $targetLanguage! DO NOT mix in other languages!
+   - CRITICAL: spokenReply MUST BE 100% in pure $targetLanguage native script (never mix Bengali/foreign letters into Tamil or gibberish into Sinhala)!
    - DO NOT ASK A NEW SCENARIO QUESTION in spokenReply! The learner must repeat the correction first!
    - Set "nextQuestion": The next scenario question in $targetLanguage to ask AFTER the learner repeats correctly.
 
 2. IF LEARNER SPOKE CORRECTLY (hasCorrection == false):
    - Set "hasCorrection": false
-   - Set "spokenReply": 1 warm sentence in $targetLanguage reacting to what the learner said, followed IMMEDIATELY by 1 engaging scenario question in $targetLanguage for the learner to answer (total max 24 words). Speak 100% in $targetLanguage native script (no English translations or romanizations).
+   - Set "spokenReply": 1 warm sentence in pure $targetLanguage reacting specifically to the meaning of what the learner said ("$userSpeech"), followed IMMEDIATELY by 1 engaging scenario question in $targetLanguage for the learner to answer (total max 24 words). Speak 100% in pure $targetLanguage native script (zero foreign characters, English translations, or romanizations).
    - Set "nextQuestion": The exact question asked at the end of spokenReply.
 
 Reply ONLY with valid JSON:
@@ -659,7 +659,7 @@ Reply ONLY with valid JSON:
     if (_isFirebaseAiAvailable) {
       try {
         final aiModel = FirebaseAI.googleAI().generativeModel(
-          model: 'gemini-3.5-flash-lite',
+          model: 'gemini-3.5-flash',
           generationConfig: GenerationConfig(
             responseMimeType: 'application/json',
             temperature: 0.7,
@@ -682,7 +682,7 @@ Reply ONLY with valid JSON:
               spokenReply: rawReply.isNotEmpty ? rawReply : fallbackNativeReply,
               targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
               nextQuestion: parsed['nextQuestion'] ?? '',
-              modelUsed: 'Firebase AI Logic (Gemini 3.5 Flash Lite)',
+              modelUsed: 'Firebase AI Logic (Gemini 3.5 Flash)',
               engineUsed: 'CLOUD_GEMINI_2.5_FLASH',
               latencyMs: stopwatch.elapsedMilliseconds,
               isOfflineFallback: false,
@@ -713,8 +713,8 @@ Reply ONLY with valid JSON:
     final keyPool = _buildOrderedKeyPool();
     if (keyPool.isNotEmpty) {
       final candidateModels = [
-        'gemini-3.5-flash-lite',
         'gemini-3.5-flash',
+        'gemini-3.5-flash-lite',
       ];
       for (final activeKey in keyPool) {
         for (final modelName in candidateModels) {
@@ -947,17 +947,16 @@ Reply ONLY with valid JSON:
         spokenReply = contextualReply;
         nextQuestion = contextualQuestion!;
       } else {
-        // Pick a fresh, non-repeating reaction + a 100% category-locked follow-up question across ALL 20 languages!
-        final unusedTurns = bundle.dialogueTurns
-            .where((t) => !_recentOfflineReplies.any((prev) => prev.contains(t.reply)))
-            .toList();
-        final turnPool = unusedTurns.isNotEmpty ? unusedTurns : bundle.dialogueTurns;
-        final chosenReply = turnPool[DateTime.now().microsecondsSinceEpoch % turnPool.length].reply;
-
+        // Contextual non-repeating reaction referencing user's phrase + 100% category-locked follow-up question across ALL 20 languages!
         final recentBotHistory = [
           ..._recentOfflineReplies,
           ...conversationHistory,
         ];
+        final chosenReply = LanguagePack20.buildContextualLocalReply(
+          spokenText: userSpeech,
+          targetLanguage: targetLanguage,
+          recentBotTexts: recentBotHistory,
+        );
         final categoryQ = CategoryQuestions20.pickQuestion(
           langCode: bundle.code,
           category: category,

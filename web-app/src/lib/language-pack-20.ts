@@ -975,3 +975,114 @@ export function isEnglishInNonNativeSession(spokenText: string, language: string
   const englishPattern = /\b(what do you|where is|how much|can you|i want to|i would like|my name is|good morning|thank you|i don't know|please tell me)\b/i;
   return englishPattern.test(trimmed);
 }
+
+/**
+ * Generates a contextual native-script reaction referencing the learner's actual phrase/question
+ * when offline or during local resilience fallback across ALL 20 languages.
+ */
+export function buildContextualLocalReply(
+  spokenText: string,
+  language: string,
+  recentBotTexts: string[] = []
+): string {
+  const bundle = resolveLanguageBundle(language);
+  const clean = spokenText
+    .replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const words = clean.split(" ").filter((w) => w.length >= 2);
+  const excerpt = words.length > 0 ? words.slice(0, 4).join(" ") : clean.slice(0, 20);
+  const isQuestion = /[?？؟]/.test(spokenText);
+
+  const echoTemplates: Record<string, { q: string[]; a: string[] }> = {
+    si: {
+      q: [`ඔබ ඇහුව "${excerpt}" ගැන හොඳ ප්‍රශ්නයක්!`],
+      a: [`ඔබ කිව්ව "${excerpt}" ගැන අදහස හරිම හොඳයි!`, `"${excerpt}" ගැන මට පැහැදිලිව තේරුණා!`],
+    },
+    ta: {
+      q: [`"${excerpt}" பற்றி நீங்கள் கேட்டது நல்ல கேள்வி!`],
+      a: [`"${excerpt}" என்று நீங்கள் சொன்னது தெளிவாகப் புரிந்தது!`, `"${excerpt}" பற்றிய உங்கள் கருத்து அருமை!`],
+    },
+    hi: {
+      q: [`"${excerpt}" के बारे में यह एक अच्छा सवाल है!`],
+      a: [`"${excerpt}" के बारे में आपने बहुत सही कहा!`, `"${excerpt}" सुनकर अच्छा लगा!`],
+    },
+    ja: {
+      q: [`「${excerpt}」について良い質問ですね！`],
+      a: [`「${excerpt}」とおっしゃったのはとても自然ですね！`, `なるほど、「${excerpt}」ということですね！`],
+    },
+    ko: {
+      q: [`'${excerpt}'에 대해 좋은 질문이에요!`],
+      a: [`'${excerpt}'라고 말씀하신 표현이 아주 자연스러워요!`, `'${excerpt}' 이야기 잘 들었어요!`],
+    },
+    zh: {
+      q: [`关于“${excerpt}”，这是个很好的问题！`],
+      a: [`你提到的“${excerpt}”非常自然！`, `明白，你刚才说的“${excerpt}”很有道理！`],
+    },
+    ar: {
+      q: [`سؤال رائع حول "${excerpt}"!`],
+      a: [`فهمت حديثك عن "${excerpt}" بكل وضوح!`, `تعبيرك عن "${excerpt}" طبيعي جداً!`],
+    },
+    ru: {
+      q: [`Отличный вопрос про «${excerpt}»!`],
+      a: [`Понятно насчёт «${excerpt}» — звучит естественно!`, `Отлично сказали про «${excerpt}»!`],
+    },
+    fr: {
+      q: [`Excellente question à propos de « ${excerpt} » !`],
+      a: [`C'est très naturel ce que vous avez dit à propos de « ${excerpt} » !`],
+    },
+    es: {
+      q: [`¡Muy buena pregunta sobre "${excerpt}"!`],
+      a: [`¡Entendido lo de "${excerpt}", sonó muy natural!`],
+    },
+    de: {
+      q: [`Gute Frage zu „${excerpt}“!`],
+      a: [`Alles klar zu „${excerpt}“, das klang sehr natürlich!`],
+    },
+    it: {
+      q: [`Ottima domanda su "${excerpt}"!`],
+      a: [`Capito perfettamente riguardo a "${excerpt}"!`],
+    },
+    pt: {
+      q: [`Ótima pergunta sobre "${excerpt}"!`],
+      a: [`Entendi sobre "${excerpt}", soou muito natural!`],
+    },
+    nl: {
+      q: [`Goede vraag over "${excerpt}"!`],
+      a: [`Duidelijk over "${excerpt}", dat klonk heel natuurlijk!`],
+    },
+    tr: {
+      q: [`"${excerpt}" hakkında güzel bir soru!`],
+      a: [`"${excerpt}" hakkında söylediklerin gayet net ve doğal!`],
+    },
+    vi: {
+      q: [`Câu hỏi rất hay về "${excerpt}"!`],
+      a: [`Tôi hiểu ý bạn về "${excerpt}" rồi, nghe rất tự nhiên!`],
+    },
+    id: {
+      q: [`Pertanyaan bagus tentang "${excerpt}"!`],
+      a: [`Mengerti soal "${excerpt}", kedengarannya sangat natural!`],
+    },
+    th: {
+      q: [`เป็นคำถามที่ดีเกี่ยวกับ "${excerpt}" เลยครับ!`],
+      a: [`เข้าใจเรื่อง "${excerpt}" แล้วครับ พูดได้เป็นธรรมชาติมาก!`],
+    },
+    sv: {
+      q: [`Bra fråga om "${excerpt}"!`],
+      a: [`Jag förstår vad du menar med "${excerpt}", det lät väldigt naturligt!`],
+    },
+  };
+
+  const langPool = echoTemplates[bundle.code];
+  if (excerpt.length >= 2 && langPool) {
+    const candidates = isQuestion ? langPool.q : langPool.a;
+    const freshEcho = candidates.filter((c) => !recentBotTexts.some((h) => h.includes(c.slice(0, 12).toLowerCase())));
+    if (freshEcho.length > 0) return freshEcho[Math.floor(Math.random() * freshEcho.length)];
+  }
+
+  const freshTurns = bundle.dialogueTurns.filter(
+    (t) => !recentBotTexts.some((hist) => hist.includes(t.reply.slice(0, 14).toLowerCase()))
+  );
+  const replyPool = freshTurns.length > 0 ? freshTurns : bundle.dialogueTurns;
+  return replyPool[Math.floor(Math.random() * replyPool.length)].reply;
+}

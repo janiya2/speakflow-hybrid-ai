@@ -14,6 +14,7 @@ import {
   detectOfflineGrammarMistake,
   buildVariedOpeningQuestion,
   isEnglishInNonNativeSession,
+  buildContextualLocalReply,
 } from "./language-pack-20";
 import { pickCategoryQuestion } from "./category-questions-20";
 
@@ -157,7 +158,7 @@ function analyzeEnglishLocally(
   nextQuestion: string;
 } {
   const lower = spokenText.toLowerCase().trim();
-  const cleanWords = lower.replace(/[^\w\s']/g, "").split(/\s+/).filter(Boolean);
+  const cleanWords = lower.replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "").split(/\s+/).filter(Boolean);
   const scenarioQuestions = getScenarioQuestions(scenario, lower);
   const categoryQ = pickCategoryQuestion({
     langCode: "en",
@@ -562,12 +563,8 @@ async function executeOnDeviceInference(
     spokenReply = analyzed.spokenReply;
     nextQuestion = analyzed.nextQuestion;
   } else {
-    // Pick a fresh, non-repeating reaction + a 100% category-locked follow-up question across ALL 19 non-English languages!
-    const freshReplies = bundle.dialogueTurns.filter(
-      (t) => !recentBotTexts.some((hist) => hist.includes(t.reply.slice(0, 14).toLowerCase()))
-    );
-    const replyPool = freshReplies.length > 0 ? freshReplies : bundle.dialogueTurns;
-    spokenReply = replyPool[Math.floor(Math.random() * replyPool.length)].reply;
+    // Contextual non-repeating reaction referencing user's phrase + 100% category-locked follow-up question across ALL 19 non-English languages!
+    spokenReply = buildContextualLocalReply(spokenText, language, recentBotTexts);
     nextQuestion = pickCategoryQuestion({
       langCode: bundle.code,
       category: topicMeta?.category,
@@ -841,10 +838,17 @@ export async function executeHybridInference(
         .map((h) => `${h.sender}: ${String(h.text || "").slice(0, 140)}`)
         .join("\n");
 
+      const targetBundle = resolveLanguageBundle(language);
+      const isEnglish = targetBundle.code === "en";
       const prompt = `Topic: "${topicTitle || scenario}" (${language}).
 Recent: ${historyContext || "Start"}
-User: "${spokenText}"
-Rules: Stay in-topic. ${language.toLowerCase() !== "english" ? `Reply strictly in ${language}; if user spoke English, set hasCorrection=true with ${language} translation.` : "If any grammar mistake, set hasCorrection=true with correction, 1-line explanation, targetPhrase."} Keep spokenReply+nextQuestion <=22 words in ${language}.
+Learner said: "${spokenText}"
+Rules:
+- Stay 100% inside the topic & react directly to what the learner said ("${spokenText}").
+- ${isEnglish
+    ? 'If there is any grammar/phrasing mistake, set hasCorrection=true with correction, 1-line explanation, and short targetPhrase.'
+    : `Reply 100% in pure native ${language} script (NEVER mix English or foreign scripts like Bengali into Tamil). If the learner spoke English, set hasCorrection=true with ${language} translation; if they made a grammar mistake in ${language}, set hasCorrection=true with ${language} correction and brief ${language} explanation.`}
+- Keep spokenReply + nextQuestion conversational and under 24 words total in ${language}.
 JSON only: {"hasCorrection":boolean,"original":string,"correction":string,"explanation":string,"targetPhrase":string,"spokenReply":string,"nextQuestion":string}`;
 
       // If Nano is still cold-loading on first turn in 'auto' mode, serve instant Firebase Cloud (~1s) while Nano warms up in background
@@ -867,7 +871,7 @@ JSON only: {"hasCorrection":boolean,"original":string,"correction":string,"expla
             generationConfig: {
               responseMimeType: "application/json",
               temperature: 0.7,
-              maxOutputTokens: 350,
+              maxOutputTokens: 750,
               thinkingConfig: { thinkingBudget: 0 },
             },
           },
@@ -892,8 +896,8 @@ JSON only: {"hasCorrection":boolean,"original":string,"correction":string,"expla
         );
       } catch (nanoTimeoutErr: any) {
         if (modeSetting === "auto" && mode === InferenceMode.PREFER_ON_DEVICE) {
-          console.info("[Firebase AI Logic Hybrid SDK] Local Nano >8s -> fast Cloud switch via gemini-3.5-flash-lite");
-          sdkResult = await runFirebaseSdkCall(InferenceMode.ONLY_IN_CLOUD, 5000, "gemini-3.5-flash-lite");
+          console.info("[Firebase AI Logic Hybrid SDK] Local Nano >8s -> fast Cloud switch via gemini-3.5-flash");
+          sdkResult = await runFirebaseSdkCall(InferenceMode.ONLY_IN_CLOUD, 6000, "gemini-3.5-flash");
         } else {
           throw nanoTimeoutErr;
         }
@@ -918,7 +922,7 @@ JSON only: {"hasCorrection":boolean,"original":string,"correction":string,"expla
           correction: parsed.correction || "",
           explanation: parsed.explanation || "",
           targetPhrase: parsed.targetPhrase || parsed.correction || "",
-          spokenReply: parsed.spokenReply || "Got it — let's continue!",
+          spokenReply: parsed.spokenReply || targetBundle.errorFallback,
           nextQuestion: parsed.nextQuestion || "",
           engineUsed: isLocalDevice ? "ON_DEVICE_NANO" : "CLOUD_GEMINI_FLASH",
           latencyMs: latency,

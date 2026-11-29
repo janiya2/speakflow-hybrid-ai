@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveLanguageBundle } from "@/lib/language-pack-20";
 
 const VERIFIED_MODEL_PRIORITY = [
-  "gemini-3.5-flash-lite",
   "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
   "gemini-flash-lite-latest",
   "gemini-3-flash-preview",
   "gemini-2.5-flash",
@@ -268,9 +269,9 @@ STRICT EVALUATION & CONVERSATION RULES:
    - NEVER use generic cliché openers like "That sounds very clear and well phrased!", "Interesting point!", "Sounds exciting!", or "That's great!".
    - React specifically to the exact words/intent in "${spokenText}" and stay 100% consistent with RECENT CONVERSATION HISTORY.
    - NEVER repeat a question or wording already shown in RECENT CONVERSATION HISTORY.
-3. KEEP IT CONCISE & SPOKEN IN TARGET LANGUAGE (${language}):
-   - The roleplay language is strictly ${language}. Both "spokenReply" and "nextQuestion" MUST be written entirely in ${language} (using native script, e.g. Sinhala script for Sinhala, Arabic script for Arabic, Thai script for Thai, Cyrillic for Russian, Devanagari for Hindi, etc.). NEVER reply in English if ${language} is not English!
-   - "spokenReply": 1–2 natural conversational sentences reacting to what the learner actually said in ${language} (plus a warm tip if corrected).
+3. KEEP IT CONCISE & SPOKEN IN PURE TARGET SCRIPT (${language}):
+   - The roleplay language is strictly ${language}. Both "spokenReply" and "nextQuestion" MUST be written 100% in natural everyday ${language} using ONLY the native ${language} script (e.g. pure Sinhala script for Sinhala without weird/garbled words, pure Tamil script without mixing Bengali/Hindi letters, Arabic script for Arabic, Thai script for Thai, Cyrillic for Russian, Devanagari for Hindi). NEVER reply in English if ${language} is not English!
+   - "spokenReply": 1–2 natural conversational sentences reacting directly to the meaning of what the learner actually said ("${spokenText}") in ${language} (plus a warm tip if corrected).
    - "nextQuestion": 1 concrete, scenario-grounded follow-up question advancing the roleplay in ${language} (do NOT duplicate inside spokenReply unless seamless).
 
 Reply ONLY with valid JSON:
@@ -284,17 +285,19 @@ Reply ONLY with valid JSON:
   "nextQuestion": string
 }`;
 
-    // Build candidate model chain, keeping fast flash-lite first so turn latency stays ~1.2-1.8s
+    // Build deduplicated candidate model chain honoring selectedModel properly
     const candidateModels: string[] = [...VERIFIED_MODEL_PRIORITY];
     if (
       selectedModel &&
       typeof selectedModel === "string" &&
-      !RETIRED_MODELS.has(selectedModel) &&
-      !candidateModels.includes(selectedModel)
+      !RETIRED_MODELS.has(selectedModel)
     ) {
+      const existingIdx = candidateModels.indexOf(selectedModel);
+      if (existingIdx !== -1) candidateModels.splice(existingIdx, 1);
       candidateModels.unshift(selectedModel);
     }
 
+    const nativeFallbackReply = resolveLanguageBundle(language).errorFallback;
     let lastError: any = null;
 
     for (const model of candidateModels) {
@@ -305,13 +308,13 @@ Reply ONLY with valid JSON:
             `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
             {
               method: "POST",
-              signal: AbortSignal.timeout(4500),
+              signal: AbortSignal.timeout(6500),
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 contents: [{ role: "user", parts: [{ text: prompt }] }],
                 generationConfig: {
-                  temperature: 0.75,
-                  maxOutputTokens: 350,
+                  temperature: 0.7,
+                  maxOutputTokens: 750,
                   ...(isGemma ? {} : { responseMimeType: "application/json" }),
                 },
               }),
@@ -338,7 +341,7 @@ Reply ONLY with valid JSON:
               spokenReply:
                 typeof parsed.spokenReply === "string" && parsed.spokenReply.trim()
                   ? parsed.spokenReply.trim()
-                  : "Got it — let's keep going with our scenario.",
+                  : nativeFallbackReply,
               nextQuestion:
                 typeof parsed.nextQuestion === "string" ? parsed.nextQuestion.trim() : "",
               modelIdentifier: model,

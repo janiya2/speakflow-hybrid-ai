@@ -339,14 +339,14 @@
           return;
         }
 
-        // PRIMARY: Fetch Microsoft Edge Neural TTS with fast 1.8s local-voice fallback race
-        const ttsBaseUrl = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-          ? 'http://localhost:3001'
-          : 'https://speakflow-hybrid-ai.vercel.app';
+        // PRIMARY: Fetch Microsoft Edge Neural TTS (with Vercel fallback if localhost:3001 is unreachable)
+        const isLocalOrigin = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        const ttsBaseUrl = isLocalOrigin ? 'http://localhost:3001' : 'https://speakflow-hybrid-ai.vercel.app';
         const coachParam = encodeURIComponent(cleanCoach);
         const genderParam = encodeURIComponent(gender || 'female');
-        const ttsUrl = ttsBaseUrl + '/api/tts?text=' + encodeURIComponent(text) + '&coach=' + coachParam + '&gender=' + genderParam + '&language=' + encodeURIComponent(lang || 'English');
-        const ttsTimeoutMs = localVoiceReady ? 1800 : 4000;
+        const ttsQuery = '/api/tts?text=' + encodeURIComponent(text) + '&coach=' + coachParam + '&gender=' + genderParam + '&language=' + encodeURIComponent(lang || 'English');
+        const ttsUrl = ttsBaseUrl + ttsQuery;
+        const ttsTimeoutMs = localVoiceReady ? 4000 : 5500;
 
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         window._coachAbortController = controller;
@@ -362,6 +362,12 @@
         }, ttsTimeoutMs);
 
         fetch(ttsUrl, controller ? { signal: controller.signal } : undefined)
+          .catch(function(localErr) {
+            if (isLocalOrigin && !(localErr && localErr.name === 'AbortError')) {
+              return fetch('https://speakflow-hybrid-ai.vercel.app' + ttsQuery, controller ? { signal: controller.signal } : undefined);
+            }
+            throw localErr;
+          })
           .then(function(response) {
             if (!response.ok) throw new Error("TTS HTTP " + response.status);
             return response.blob();
@@ -445,14 +451,31 @@
         const voices = window.speechSynthesis.getVoices() || [];
         const langVoices = voices.filter((v) => String(v.lang || '').toLowerCase().startsWith(targetPrefix));
         if (langVoices.length > 0) {
-          const femaleHints = ['zira', 'aria', 'jenny', 'sonia', 'hazel', 'susan', 'denise', 'elsa', 'katja', 'elvira', 'nanami', 'sunhi', 'xiaoxiao', 'female', 'woman'];
-          const maleHints = ['david', 'mark', 'guy', 'ryan', 'george', 'henri', 'keita', 'injoon', 'alvaro', 'diego', 'killian', 'male', 'man'];
+          const femaleHints = [
+            'zira', 'aria', 'jenny', 'sonia', 'hazel', 'susan', 'libby', 'denise', 'elsa', 'katja',
+            'elvira', 'lucia', 'francisca', 'nanami', 'mizuki', 'ayumi', 'sunhi', 'seoyeon', 'yuna',
+            'xiaoxiao', 'pallavi', 'thilini', 'swara', 'kalpana', 'lekha', 'heera', 'salma', 'zariyah',
+            'zeina', 'svetlana', 'irina', 'fenna', 'colette', 'emel', 'hoaimy', 'gadis', 'premwadee',
+            'sofie', 'taf', 'tac', 'female', 'woman'
+          ];
+          const maleHints = [
+            'david', 'mark', 'guy', 'ryan', 'george', 'christopher', 'daniel', 'henri', 'keita', 'naoki',
+            'injoon', 'alvaro', 'diego', 'killian', 'antonio', 'yunxi', 'valluvar', 'sameera', 'madhur',
+            'hemant', 'ravi', 'shakir', 'hamed', 'dmitry', 'pavel', 'maarten', 'frank', 'ahmet', 'tolga',
+            'namminh', 'ardi', 'andika', 'niwat', 'pattara', 'mattias', 'bengt', 'tag', 'tad', 'tab', 'male', 'man'
+          ];
           const matchedVoice = langVoices.find((v) => {
             const vn = v.name.toLowerCase();
             if (wantFemale) return femaleHints.some((h) => vn.includes(h)) && !maleHints.some((m) => vn.includes(m));
             return maleHints.some((h) => vn.includes(h)) && !femaleHints.some((f) => vn.includes(f));
           });
-          u.voice = matchedVoice || langVoices[0];
+          if (matchedVoice) {
+            u.voice = matchedVoice;
+          } else if (!wantFemale) {
+            u.voice = langVoices.find((v) => !femaleHints.some((f) => v.name.toLowerCase().includes(f))) || langVoices[0];
+          } else {
+            u.voice = langVoices[0];
+          }
         }
 
         u.lang = lang || 'en-US';
