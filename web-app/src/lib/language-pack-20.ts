@@ -804,6 +804,11 @@ export function detectOfflineGrammarMistake(spokenText: string, language: string
       { test: /\bi\s+(am\s+)?have\s+\d+\s+years?\b/, original: "I have ... years", correction: "I am ... years old", explanation: "In English, use 'am' + 'years old' for age, never 'have'." },
       { test: /\bi\s+no\s+(understand|know|like|want|have)\b/, original: "I no understand/know", correction: "I don't understand / don't know", explanation: "Use 'don't' before verbs in negative English sentences." },
       { test: /\b(i|we|they)\s+going\s+to\b/, original: "I/we going to", correction: "I am / we are going to", explanation: "Pair '-ing' verbs with 'am' or 'are' (e.g., 'I am going to')." },
+      { test: /\bwhat\s+(do|does|did)\s+(you|he|she|they|we)\s+[a-z]+ing\b/, original: "what do you ...-ing", correction: "what are you ...-ing?", explanation: "Form continuous questions with 'are' + '-ing' ('What are you asking about?'), not 'do'." },
+      { test: /\bgo(ing)?\s+to\s+the\s+(school|bed|work|college|university)\b/, original: "go to the school/work", correction: "go to school / go to work", explanation: "In everyday English, drop 'the' before 'school', 'work', or 'bed' when talking about regular attendance." },
+      { test: /\b(near|close)\s+with\s+(my|the|his|her|their|our|a)\b/, original: "near with ...", correction: "near ... / close to ...", explanation: "Use 'near' directly without 'with', or say 'close to'." },
+      { test: /\bwhat\s+do\s+you\s+think\s+about\s+what\s+(are\s+)?you\b/, original: "what do you think about what are you...", correction: "Could you clarify what you are asking?", explanation: "Keep one clear question clause per sentence instead of nesting 'what... what...'." },
+      { test: /^(what|why|how|where|who|when)\??$/, original: spokenText.trim(), correction: "Could you explain what you mean?", explanation: "Expand single-word question prompts into a polite full sentence for natural conversation." },
     ];
     for (const r of enRules) {
       if (r.test.test(lower)) {

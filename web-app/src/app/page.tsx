@@ -36,7 +36,7 @@ import {
   buildVariedOpeningQuestion,
   initializeOnDeviceHybridModel
 } from "@/lib/hybrid-ai";
-import { resolveLanguageBundle } from "@/lib/language-pack-20";
+import { resolveLanguageBundle, detectOfflineGrammarMistake } from "@/lib/language-pack-20";
 import { FULL_MOBILE_TOPICS_CATALOG } from "./topicsCatalog";
 import { FULL_VOCABULARY_CATALOG, FULL_GRAMMAR_CATALOG, VocabCatalogItem, GrammarCatalogItem } from "./vocabAndGrammarCatalog";
 import LandingPage from "@/components/LandingPage";
@@ -1626,7 +1626,7 @@ export default function StudentWebApp() {
 
   // Session Summary & Scoring
   const [sessionCorrections, setSessionCorrections] = useState<
-    Array<{ original: string; correction: string; explanation: string }>
+    Array<{ original: string; correction: string; explanation: string; mastered?: boolean }>
   >([]);
   const [showScoreModal, setShowScoreModal] = useState(false);
   const [completedSession, setCompletedSession] = useState<CallSessionRecord | null>(null);
@@ -4065,7 +4065,7 @@ export default function StudentWebApp() {
                 !isAcousticEchoOfBot(phraseToSubmit)
               ) {
                 console.info(`[Web STT] Submitting speech (${hasFinalPhrase ? "final" : "interim"}):`, phraseToSubmit);
-                handleUserSpeech(phraseToSubmit);
+                handleUserSpeechRef.current(phraseToSubmit);
               }
             }, debounceMs);
           }
@@ -4311,6 +4311,7 @@ export default function StudentWebApp() {
   const handleUserSpeech = async (spokenText: string) => {
     stopListening();
     stopCoachTalkingVideo();
+    isProcessingRef.current = true;
     setIsProcessing(true);
     setUserSpeechTurnsCount((prev) => prev + 1);
     nudgeCounterRef.current = 0;
@@ -4333,12 +4334,18 @@ export default function StudentWebApp() {
     // Active Drill Repetition Loop
     if (isDrillMode && targetPhraseToRepeat) {
       const isMatch = checkRepetitionMatch(spokenText, targetPhraseToRepeat);
+      const localCheckOnTurn = detectOfflineGrammarMistake(spokenText, lang);
 
       if (isMatch) {
         setSuccessfulDrillsCount((prev) => prev + 1);
+        setSessionCorrections((prev) =>
+          prev.map((item, idx) => (idx === prev.length - 1 ? { ...item, mastered: true } : item))
+        );
         setIsDrillMode(false);
+        setTargetPhraseToRepeat("");
         setActiveCorrection(null);
         setDrillAttempts(0);
+        isProcessingRef.current = false;
         setIsProcessing(false);
 
         const bundle = resolveLanguageBundle(lang);
@@ -4349,6 +4356,13 @@ export default function StudentWebApp() {
 
         speakText(continuation, lang);
         return;
+      } else if (localCheckOnTurn.hasCorrection || spokenText.trim().split(/\s+/).length >= 5) {
+        // Learner spoke a brand-new full sentence or a different mistake instead of repeating the old drill:
+        // Exit stale drill cleanly so the new utterance gets evaluated and diagnosed!
+        setIsDrillMode(false);
+        setTargetPhraseToRepeat("");
+        setActiveCorrection(null);
+        setDrillAttempts(0);
       } else {
         const nextAttempt = drillAttempts + 1;
         setDrillAttempts(nextAttempt);
@@ -4356,8 +4370,10 @@ export default function StudentWebApp() {
         const bundle = resolveLanguageBundle(lang);
         if (nextAttempt >= 2) {
           setIsDrillMode(false);
+          setTargetPhraseToRepeat("");
           setActiveCorrection(null);
           setDrillAttempts(0);
+          isProcessingRef.current = false;
           setIsProcessing(false);
 
           const grace = bundle.grace;
@@ -4368,6 +4384,7 @@ export default function StudentWebApp() {
           speakText(continuation, lang);
           return;
         } else {
+          isProcessingRef.current = false;
           setIsProcessing(false);
           const retry = bundle.retryTemplate(targetPhraseToRepeat);
 
@@ -4405,6 +4422,7 @@ export default function StudentWebApp() {
         ? hybridResult.modelIdentifier.replace(/gemini/gi, "SpeakFlow Neural")
         : "SpeakFlow Cloud Neural"
     );
+    isProcessingRef.current = false;
     setIsProcessing(false);
 
     if (hybridResult.hasCorrection) {
@@ -4418,7 +4436,8 @@ export default function StudentWebApp() {
         {
           original: hybridResult.original,
           correction: hybridResult.correction,
-          explanation: hybridResult.explanation
+          explanation: hybridResult.explanation,
+          mastered: false
         }
       ]);
 
@@ -4462,6 +4481,8 @@ export default function StudentWebApp() {
         speakText(drillLeadIn, lang);
         return;
       }
+    } else {
+      setActiveCorrection(null);
     }
 
     // Normal turn: combine spokenReply + nextQuestion naturally without duplicating
@@ -4473,6 +4494,8 @@ export default function StudentWebApp() {
 
     speakText(fullCoachUtterance, lang);
   };
+  const handleUserSpeechRef = useRef(handleUserSpeech);
+  handleUserSpeechRef.current = handleUserSpeech;
 
   // 12. Calculate Score & End Call
   const handleEndCall = async () => {
@@ -7185,6 +7208,31 @@ export default function StudentWebApp() {
                       </span>
                     </div>
 
+                    {/* Minimized Mastered / Logged Fixes Bar inside Fluency Radar */}
+                    {sessionCorrections.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {sessionCorrections.slice(-4).map((sc, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => setActiveCorrection({ original: sc.original, correction: sc.correction, explanation: sc.explanation })}
+                            className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all ${
+                              sc.mastered
+                                ? isLight
+                                  ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                                  : "bg-emerald-500/15 border-emerald-400/50 text-emerald-300"
+                                : isLight
+                                ? "bg-amber-50 border-amber-200 text-amber-800"
+                                : "bg-amber-500/15 border-amber-400/40 text-amber-200"
+                            }`}
+                            title={sc.explanation || sc.original}
+                          >
+                            <span>{sc.mastered ? "✅" : "📝"}</span>
+                            <span className="truncate max-w-[140px]">{sc.correction}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     {/* AI SPEECH CORRECTION & NATURAL PHRASING DIAGNOSIS CARD */}
                     {activeCorrection && (
                       <div
@@ -7194,20 +7242,37 @@ export default function StudentWebApp() {
                             : "bg-gradient-to-br from-rose-950/40 via-slate-900/90 to-emerald-950/40 border-amber-500/50"
                         }`}
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <div className={`flex items-center gap-1.5 text-xs font-black ${isLight ? "text-amber-700" : "text-amber-300"}`}>
                             <Sparkles className={`w-3.5 h-3.5 animate-pulse ${isLight ? "text-amber-600" : "text-amber-400"}`} />
                             <span>Speech Diagnosis &amp; Correction</span>
                           </div>
-                          <span
-                            className={`text-[8.5px] font-black px-2 py-0.5 rounded-full border uppercase tracking-wider ${
-                              isLight
-                                ? "bg-amber-50 text-amber-800 border-amber-200"
-                                : "bg-amber-500/20 text-amber-300 border-amber-500/30"
-                            }`}
-                          >
-                            Instant AI Fix
-                          </span>
+                          <div className="flex items-center gap-1">
+                            <span
+                              className={`text-[8.5px] font-black px-2 py-0.5 rounded-full border uppercase tracking-wider ${
+                                isLight
+                                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                                  : "bg-amber-500/20 text-amber-300 border-amber-500/30"
+                              }`}
+                            >
+                              Instant AI Fix
+                            </span>
+                            <button
+                              onClick={() => {
+                                setActiveCorrection(null);
+                                setIsDrillMode(false);
+                                setTargetPhraseToRepeat("");
+                              }}
+                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${
+                                isLight
+                                  ? "bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200"
+                                  : "bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700"
+                              }`}
+                              title="Minimize card"
+                            >
+                              —
+                            </button>
+                          </div>
                         </div>
 
                         {/* ❌ What you said */}
