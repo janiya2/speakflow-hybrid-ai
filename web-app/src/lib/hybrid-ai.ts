@@ -837,20 +837,15 @@ export async function executeHybridInference(
           : "gemini-3.5-flash";
 
       const historyContext = conversationHistory
-        .slice(-5)
-        .map((h) => `${h.sender}: ${h.text}`)
+        .slice(-3)
+        .map((h) => `${h.sender}: ${String(h.text || "").slice(0, 140)}`)
         .join("\n");
 
-      const prompt = `TOPIC LOCK: "${topicTitle || scenario}" (${category || "Conversation"} in ${language}).
-History:
-${historyContext || "(Start of call)"}
-Learner said: "${spokenText}"
-
-Rules:
-- Stay 100% in-character inside "${topicTitle || scenario}". NEVER discuss "communication style" or generic chit-chat.
-- Strictly check grammar/phrasing in ${language}${language.toLowerCase() !== "english" ? ` (if learner spoke English instead of ${language}, set hasCorrection=true and translate to natural ${language})` : ""}. If ANY mistake exists, set hasCorrection=true with correction, short explanation, and targetPhrase.
-- Keep spokenReply + nextQuestion crisp (max 22 words total) and strictly in ${language} native script.
-- Return ONLY JSON: {"hasCorrection":boolean,"original":string,"correction":string,"explanation":string,"targetPhrase":string,"spokenReply":string,"nextQuestion":string}`;
+      const prompt = `Topic: "${topicTitle || scenario}" (${language}).
+Recent: ${historyContext || "Start"}
+User: "${spokenText}"
+Rules: Stay in-topic. ${language.toLowerCase() !== "english" ? `Reply strictly in ${language}; if user spoke English, set hasCorrection=true with ${language} translation.` : "If any grammar mistake, set hasCorrection=true with correction, 1-line explanation, targetPhrase."} Keep spokenReply+nextQuestion <=22 words in ${language}.
+JSON only: {"hasCorrection":boolean,"original":string,"correction":string,"explanation":string,"targetPhrase":string,"spokenReply":string,"nextQuestion":string}`;
 
       // If Nano is still cold-loading on first turn in 'auto' mode, serve instant Firebase Cloud (~1s) while Nano warms up in background
       let mode = modeSetting === "cloud_only"
@@ -864,15 +859,15 @@ Rules:
         console.info("[Firebase AI Logic Hybrid SDK] On-device Nano still warming in background -> fast Cloud turn while Nano prepares.");
       }
 
-      const runFirebaseSdkCall = async (targetMode: InferenceMode, timeoutMs?: number) => {
+      const runFirebaseSdkCall = async (targetMode: InferenceMode, timeoutMs?: number, overrideModel?: string) => {
         const targetModel = getGenerativeModel(ai, {
           mode: targetMode,
           inCloudParams: {
-            model: cloudModelName,
+            model: overrideModel || cloudModelName,
             generationConfig: {
               responseMimeType: "application/json",
               temperature: 0.7,
-              maxOutputTokens: 900,
+              maxOutputTokens: 350,
               thinkingConfig: { thinkingBudget: 0 },
             },
           },
@@ -893,12 +888,12 @@ Rules:
       try {
         sdkResult = await runFirebaseSdkCall(
           mode,
-          modeSetting === "auto" && mode === InferenceMode.PREFER_ON_DEVICE ? 5500 : undefined
+          modeSetting === "auto" && mode === InferenceMode.PREFER_ON_DEVICE ? 8000 : undefined
         );
       } catch (nanoTimeoutErr: any) {
         if (modeSetting === "auto" && mode === InferenceMode.PREFER_ON_DEVICE) {
-          console.info("[Firebase AI Logic Hybrid SDK] Local Nano >5.5s -> seamless Cloud switch via ONLY_IN_CLOUD");
-          sdkResult = await runFirebaseSdkCall(InferenceMode.ONLY_IN_CLOUD, 5000);
+          console.info("[Firebase AI Logic Hybrid SDK] Local Nano >8s -> fast Cloud switch via gemini-3.5-flash-lite");
+          sdkResult = await runFirebaseSdkCall(InferenceMode.ONLY_IN_CLOUD, 5000, "gemini-3.5-flash-lite");
         } else {
           throw nanoTimeoutErr;
         }
