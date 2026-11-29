@@ -35,10 +35,9 @@ service cloud.firestore {
     }
 
     // 3. User Accounts, Practice Minutes & Streaks
-    // Authenticated read for leaderboard rankings and progress tracking
-    // Strict guards prevent privilege escalation (cannot forge role: 'admin')
+    // Owner-only read & strict anti-escalation create/update guards (blocks forging role/VIP/extraMinutes)
     match /lang_users/{userId} {
-      allow read: if isSignedIn();
+      allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) &&
         (!('role' in request.resource.data) || request.resource.data.role != 'admin') &&
         (!('isVip' in request.resource.data) || request.resource.data.isVip == false) &&
@@ -61,9 +60,9 @@ service cloud.firestore {
     }
 
     // 4. Completed Voice Call Sessions & Evaluation Logs
-    // Authenticated users can view sessions and create sessions ONLY for their own verified userId
+    // Users can read and create sessions ONLY for their own verified userId
     match /lang_sessions/{sessionId} {
-      allow read: if isSignedIn();
+      allow read: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
       allow create: if isSignedIn() &&
         request.resource.data.userId == request.auth.uid &&
         request.resource.data.durationSeconds is number &&
@@ -80,10 +79,9 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Default deny for unmapped root paths unless explicitly authenticated
+    // Default deny for unmapped root paths (admin only)
     match /{document=**} {
-      allow read: if isSignedIn() || isAdmin();
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
   }
 }
