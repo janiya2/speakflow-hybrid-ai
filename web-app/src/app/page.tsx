@@ -4074,7 +4074,9 @@ export default function StudentWebApp() {
         recognition.onerror = (event: any) => {
           if (recognitionRef.current !== recognition) return;
           const errCode = String(event?.error || "unknown");
-          console.warn(`[Web STT] Recognition error: ${errCode}`, event?.message || "");
+          if (errCode !== "no-speech" && errCode !== "aborted") {
+            console.warn(`[Web STT] Recognition error: ${errCode}`, event?.message || "");
+          }
           if (errCode === "not-allowed" || errCode === "service-not-allowed") {
             setMicPermissionError(true);
             isListeningIntentRef.current = false;
@@ -4097,8 +4099,9 @@ export default function StudentWebApp() {
             }
           }
 
+          // Note: recognition.onend fires right after no-speech/aborted errors and handles restart cleanly without InvalidStateError collisions
           if (
-            (errCode === "no-speech" || errCode === "audio-capture" || errCode === "aborted") &&
+            errCode === "audio-capture" &&
             isListeningIntentRef.current &&
             isCallActiveRef.current &&
             !isBotSpeakingRef.current &&
@@ -4118,9 +4121,7 @@ export default function StudentWebApp() {
                 ) {
                   recognition.start();
                 }
-              } catch (restartErr) {
-                console.warn("[Web STT] Restart after error skipped:", restartErr);
-              }
+              } catch (_) {}
             }, 300);
           }
         };

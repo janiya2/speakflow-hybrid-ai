@@ -869,7 +869,8 @@ Rules:
             generationConfig: {
               responseMimeType: "application/json",
               temperature: 0.7,
-              maxOutputTokens: 350,
+              maxOutputTokens: 900,
+              thinkingConfig: { thinkingBudget: 0 },
             },
           },
           onDeviceParams: {},
