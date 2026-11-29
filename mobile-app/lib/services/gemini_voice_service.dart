@@ -86,6 +86,68 @@ class GeminiVoiceService {
     }
   }
 
+  GrammarCorrection _applyHybridQualityAndScenarioGuard({
+    required GrammarCorrection result,
+    required String userSpeech,
+    required String targetLanguage,
+    required String scenarioContext,
+    String topicTitle = '',
+    String category = '',
+    String subCategory = '',
+    List<String> starterQuestions = const [],
+    List<String> conversationHistory = const [],
+  }) {
+    final bundle = LanguagePack20.resolve(targetLanguage);
+    final recentBotHistory = [..._recentOfflineReplies, ...conversationHistory];
+    final scenarioNextQ = CategoryQuestions20.pickQuestion(
+      langCode: bundle.code,
+      category: category,
+      subCategory: subCategory,
+      title: topicTitle,
+      scenario: scenarioContext,
+      userSpeech: userSpeech,
+      starterQuestions: starterQuestions,
+      recentBotTexts: recentBotHistory,
+    );
+
+    final match = LanguagePack20.detectGrammarMistake(userSpeech, targetLanguage);
+    if (match.hasCorrection && !result.hasCorrection) {
+      final phrase = match.targetPhrase.isNotEmpty ? match.targetPhrase : match.correction;
+      return GrammarCorrection(
+        hasCorrection: true,
+        original: match.original,
+        correction: match.correction,
+        explanation: match.explanation,
+        spokenReply: bundle.correctionPromptTemplate(match.correction),
+        targetPhrase: phrase,
+        nextQuestion: result.nextQuestion.isNotEmpty ? result.nextQuestion : scenarioNextQ,
+        modelUsed: result.modelUsed,
+        engineUsed: result.engineUsed,
+        latencyMs: result.latencyMs,
+        isOfflineFallback: result.isOfflineFallback,
+      );
+    }
+
+    if (LanguagePack20.isEnglishInNonNativeSession(userSpeech, targetLanguage) && !result.hasCorrection) {
+      final targetPhrase = bundle.dialogueTurns.isNotEmpty ? bundle.dialogueTurns.first.reply : scenarioNextQ;
+      return GrammarCorrection(
+        hasCorrection: true,
+        original: userSpeech.trim(),
+        correction: targetPhrase,
+        explanation: 'Practice responding in $targetLanguage — try saying "$targetPhrase".',
+        spokenReply: bundle.correctionPromptTemplate(targetPhrase),
+        targetPhrase: targetPhrase,
+        nextQuestion: scenarioNextQ,
+        modelUsed: result.modelUsed,
+        engineUsed: result.engineUsed,
+        latencyMs: result.latencyMs,
+        isOfflineFallback: result.isOfflineFallback,
+      );
+    }
+
+    return result;
+  }
+
   /// Evaluates whether the user's spoken repetition matches the target phrase
   /// using genuine AI Phonetic & CEFR Assessment with a 0ms high-confidence local fast-path.
   Future<bool> evaluateRepetition({
@@ -575,7 +637,7 @@ Reply ONLY with valid JSON:
     if (_isFirebaseAiAvailable) {
       try {
         final aiModel = FirebaseAI.googleAI().generativeModel(
-          model: 'gemini-3.5-flash',
+          model: 'gemini-3.5-flash-lite',
           generationConfig: GenerationConfig(
             responseMimeType: 'application/json',
             temperature: 0.7,
@@ -583,23 +645,33 @@ Reply ONLY with valid JSON:
           ),
         );
         final aiResponse = await aiModel.generateContent([Content.text(prompt)])
-            .timeout(const Duration(milliseconds: 3500));
+            .timeout(const Duration(milliseconds: 10000));
         final text = aiResponse.text?.trim();
         if (text != null && text.isNotEmpty) {
           final parsed = _extractJsonObject(text);
           debugPrint('Firebase AI Logic inference completed in ${stopwatch.elapsedMilliseconds}ms');
-          return GrammarCorrection(
-            hasCorrection: parsed['hasCorrection'] ?? false,
-            original: parsed['original'] ?? '',
-            correction: parsed['correction'] ?? '',
-            explanation: parsed['explanation'] ?? '',
-            spokenReply: parsed['spokenReply'] ?? 'Great! Tell me more.',
-            targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
-            nextQuestion: parsed['nextQuestion'] ?? '',
-            modelUsed: 'Firebase AI Logic (Gemini 3.5 Flash)',
-            engineUsed: 'CLOUD_GEMINI_2.5_FLASH',
-            latencyMs: stopwatch.elapsedMilliseconds,
-            isOfflineFallback: false,
+          return _applyHybridQualityAndScenarioGuard(
+            result: GrammarCorrection(
+              hasCorrection: parsed['hasCorrection'] ?? false,
+              original: parsed['original'] ?? '',
+              correction: parsed['correction'] ?? '',
+              explanation: parsed['explanation'] ?? '',
+              spokenReply: parsed['spokenReply'] ?? 'Great! Tell me more.',
+              targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
+              nextQuestion: parsed['nextQuestion'] ?? '',
+              modelUsed: 'Firebase AI Logic (Gemini 3.5 Flash Lite)',
+              engineUsed: 'CLOUD_GEMINI_2.5_FLASH',
+              latencyMs: stopwatch.elapsedMilliseconds,
+              isOfflineFallback: false,
+            ),
+            userSpeech: userSpeech,
+            targetLanguage: targetLanguage,
+            scenarioContext: scenarioContext,
+            topicTitle: topicTitle,
+            category: category,
+            subCategory: subCategory,
+            starterQuestions: starterQuestions,
+            conversationHistory: conversationHistory,
           );
         }
       } catch (aiError) {
@@ -767,7 +839,7 @@ Reply ONLY with valid JSON:
 
     final bundle = LanguagePack20.resolve(targetLanguage);
 
-    // A. Comprehensive 20-Language Grammar & Politeness Detection
+    // A. Comprehensive 20-Language Grammar & Immersion Detection
     final match = LanguagePack20.detectGrammarMistake(userSpeech, targetLanguage);
     if (match.hasCorrection) {
       hasCorrection = true;
@@ -775,6 +847,13 @@ Reply ONLY with valid JSON:
       correction = match.correction;
       explanation = match.explanation;
       targetPhrase = match.targetPhrase;
+    } else if (LanguagePack20.isEnglishInNonNativeSession(userSpeech, targetLanguage)) {
+      hasCorrection = true;
+      original = userSpeech.trim();
+      final nativeTarget = bundle.dialogueTurns.isNotEmpty ? bundle.dialogueTurns.first.reply : bundle.defaultFollowUpQuestion;
+      correction = nativeTarget;
+      explanation = 'Practice responding in $targetLanguage instead of English — try saying "$nativeTarget".';
+      targetPhrase = nativeTarget;
     } else if (targetLanguage == 'Japanese') {
       if (lower.contains('綺麗かった') || lower.contains('静かかった')) {
         hasCorrection = true;

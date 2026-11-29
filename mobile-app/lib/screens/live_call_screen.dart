@@ -171,6 +171,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   int _totalWordsSpoken = 0;
   final List<Map<String, String>> _sessionCorrections = [];
   final List<String> _conversationTurnsLog = [];
+  final List<Map<String, String>> _chatTranscript = [];
+  bool _showChatHistory = false;
 
   // Voice speed
   double _voiceSpeed = 0.9;
@@ -1159,6 +1161,13 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       _botSubtitle = text;
       if (!isNudge) {
         _lastBotQuestion = overrideQuestion ?? text;
+        final trimmed = text.trim();
+        if (trimmed.isNotEmpty &&
+            (_chatTranscript.isEmpty ||
+                _chatTranscript.last['sender'] != 'coach' ||
+                _chatTranscript.last['text'] != trimmed)) {
+          _chatTranscript.add({'sender': 'coach', 'text': trimmed});
+        }
       }
       _isBotSpeaking = true;
       _isCoachSpeakingVideoPlaying = false; // Video will engage strictly when audio playback begins!
@@ -1509,6 +1518,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     _totalWordsSpoken += wordsInUtterance;
 
     setState(() {
+      _chatTranscript.add({'sender': 'user', 'text': cleanUtterance});
       _botSubtitle = 'Analyzing and generating next question...';
     });
 
@@ -1521,7 +1531,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     try {
       // 1. ACTIVE PRONUNCIATION DRILL REPETITION EVALUATION
       if (_isDrillMode) {
-        _totalDrillsAttempted++;
+        final localErrorCheck = LanguagePack20.detectGrammarMistake(utterance, widget.topic.language);
         final isCorrect = await _geminiService.evaluateRepetition(
           userSpeech: utterance,
           targetPhrase: _targetPhraseToRepeat,
@@ -1529,10 +1539,15 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
         );
 
         if (isCorrect) {
+          _totalDrillsAttempted++;
           _successfulDrillsCount++;
           if (mounted) {
             setState(() {
+              if (_sessionCorrections.isNotEmpty) {
+                _sessionCorrections.last['mastered'] = 'true';
+              }
               _isDrillMode = false;
+              _targetPhraseToRepeat = '';
               _activeCorrection = null;
               _drillAttempts = 0;
               _isProcessing = false;
@@ -1552,12 +1567,25 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
             await _speakText(followUp, overrideQuestion: questionToDisplay);
           }
           return;
+        } else if (localErrorCheck.hasCorrection || wordsInUtterance >= 5) {
+          // Learner spoke a brand-new full sentence or a new mistake rather than retrying old drill:
+          // clear stale drill so normal analyzer evaluates the new utterance!
+          if (mounted) {
+            setState(() {
+              _isDrillMode = false;
+              _targetPhraseToRepeat = '';
+              _activeCorrection = null;
+              _drillAttempts = 0;
+            });
+          }
         } else {
+          _totalDrillsAttempted++;
           _drillAttempts++;
           if (_drillAttempts >= 2) {
             if (mounted) {
               setState(() {
                 _isDrillMode = false;
+                _targetPhraseToRepeat = '';
                 _activeCorrection = null;
                 _drillAttempts = 0;
                 _isProcessing = false;
@@ -3190,7 +3218,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                                             ? "🛡️ OFFLINE: RESILIENCE NLP CORE [${_activeCorrection!.latencyMs}ms • Local]"
                                             : (_activeCorrection?.engineUsed == 'DIRECT_GEMINI_FALLBACK'
                                                 ? "☁️ FALLBACK: GEMINI FLASH [${_activeCorrection!.latencyMs}ms • Direct REST]"
-                                                : "☁️ CLOUD: GEMINI 2.5 FLASH [${_activeCorrection != null && _activeCorrection!.latencyMs > 0 ? '${_activeCorrection!.latencyMs}ms • ' : ''}Firebase AI Logic]"))),
+                                                : "☁️ CLOUD: GEMINI 3.5 FLASH [${_activeCorrection != null && _activeCorrection!.latencyMs > 0 ? '${_activeCorrection!.latencyMs}ms • ' : ''}Firebase AI Logic]"))),
                                 style: TextStyle(
                                   color: (_geminiService.simulateOffline || _activeCorrection?.engineUsed == 'OFFLINE_RESILIENCE_CORE')
                                       ? (_isDarkMode ? const Color(0xFFFCD34D) : const Color(0xFFB45309))
@@ -3616,6 +3644,36 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                                   ),
                                 ),
                                 const Spacer(),
+                                if (_chatTranscript.isNotEmpty)
+                                  InkWell(
+                                    onTap: () => setState(() => _showChatHistory = !_showChatHistory),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                      margin: const EdgeInsets.only(right: 6),
+                                      decoration: BoxDecoration(
+                                        color: _showChatHistory
+                                            ? const Color(0xFF06B6D4).withOpacity(0.22)
+                                            : Colors.white.withOpacity(0.08),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: _showChatHistory
+                                              ? const Color(0xFF06B6D4)
+                                              : Colors.white24,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        _showChatHistory
+                                            ? 'Hide History'
+                                            : '💬 History (${_chatTranscript.length})',
+                                        style: TextStyle(
+                                          color: _showChatHistory ? const Color(0xFF67E8F9) : _textSecondary,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 if (_isBotSpeaking || _isListening)
                                   AnimatedBuilder(
                                     animation: _pulseController,
@@ -3685,6 +3743,118 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                           ],
                         ),
                       ),
+
+                      // MINIMIZED MASTERED CORRECTIONS & EXPANDABLE CHAT HISTORY PANEL
+                      if (_sessionCorrections.isNotEmpty)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: _sessionCorrections.take(5).map((sc) {
+                              final isMastered = sc['mastered'] == 'true';
+                              return Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: isMastered
+                                      ? const Color(0xFF10B981).withOpacity(0.18)
+                                      : const Color(0xFFF59E0B).withOpacity(0.16),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: isMastered
+                                        ? const Color(0xFF10B981).withOpacity(0.5)
+                                        : const Color(0xFFF59E0B).withOpacity(0.45),
+                                  ),
+                                ),
+                                child: Text(
+                                  '${isMastered ? "✅" : "📝"} ${sc['correction'] ?? ''}',
+                                  style: TextStyle(
+                                    color: isMastered ? const Color(0xFF34D399) : const Color(0xFFFCD34D),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+
+                      if (_showChatHistory && _chatTranscript.isNotEmpty)
+                        Container(
+                          width: double.infinity,
+                          constraints: const BoxConstraints(maxHeight: 190),
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: _isDarkMode ? const Color(0xFF0B1324).withOpacity(0.95) : Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFF06B6D4).withOpacity(0.35)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.forum_rounded, size: 13, color: Color(0xFF22D3EE)),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Conversation History (${_chatTranscript.length})',
+                                    style: TextStyle(
+                                      color: _textPrimary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  InkWell(
+                                    onTap: () => setState(() => _showChatHistory = false),
+                                    child: Icon(Icons.close_rounded, size: 15, color: _textSecondary),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Flexible(
+                                child: ListView.builder(
+                                  shrinkWrap: true,
+                                  itemCount: _chatTranscript.length,
+                                  itemBuilder: (ctx, idx) {
+                                    final item = _chatTranscript[idx];
+                                    final isUser = item['sender'] == 'user';
+                                    return Align(
+                                      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+                                      child: Container(
+                                        margin: const EdgeInsets.only(bottom: 5),
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                                        constraints: const BoxConstraints(maxWidth: 310),
+                                        decoration: BoxDecoration(
+                                          color: isUser
+                                              ? const Color(0xFF10B981).withOpacity(0.18)
+                                              : (_isDarkMode ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: isUser
+                                                ? const Color(0xFF10B981).withOpacity(0.4)
+                                                : Colors.white12,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${isUser ? "You" : "Coach ${_coach.name}"}: ${item['text'] ?? ''}',
+                                          style: TextStyle(
+                                            color: _textPrimary,
+                                            fontSize: 11.2,
+                                            height: 1.3,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
 
                       // PINNED ACTIVE COACH QUESTION CARD (Always visible so learner never forgets question)
                       if (_lastBotQuestion.isNotEmpty)

@@ -866,6 +866,18 @@ class LanguagePack20 {
         {'rx': RegExp(r'\b(informations|advices|furnitures)\b'), 'o': 'informations / advices', 'c': 'information / advice', 'e': 'These are uncountable nouns in English and do not take a plural s.'},
         {'rx': RegExp(r'\bmuch\s+peoples?\b|\bmany\s+persons\b'), 'o': 'much people / many persons', 'c': 'many people', 'e': "'People' is plural and pairs with 'many', not 'much'."},
         {'rx': RegExp(r'\bme\s+want\b'), 'o': 'me want', 'c': 'I would like', 'e': "Use subject pronoun 'I' (not 'me') as the subject."},
+        {'rx': RegExp(r'\bi\s+(like|want|need)\s+to\s+that\b'), 'o': 'I want/like to that', 'c': 'I would like to do that', 'e': "Add an action verb like 'do' after 'to', or say 'I want that'."},
+        {'rx': RegExp(r'\bmy\s+name\s+(?!is\b|was\b)[a-z]+\b', caseSensitive: false), 'o': 'my name [Name]', 'c': 'my name is ...', 'e': "Include the linking verb 'is' after 'my name'."},
+        {'rx': RegExp(r'\bwhat\s+you\s+(want|do|doing|say|mean|like|need)\b'), 'o': 'what you ...', 'c': 'what do you ... / what are you ...', 'e': "Questions in English need an auxiliary verb ('do' or 'are') after 'what'."},
+        {'rx': RegExp(r'\bhow\s+much\s+it\s+cost\b'), 'o': 'how much it cost', 'c': 'how much does it cost', 'e': "Use 'does' in questions with 'it': 'How much does it cost?'."},
+        {'rx': RegExp(r'\bi\s+(am\s+)?have\s+\d+\s+years?\b'), 'o': 'I have ... years', 'c': 'I am ... years old', 'e': "In English, use 'am' + 'years old' for age, never 'have'."},
+        {'rx': RegExp(r'\bi\s+no\s+(understand|know|like|want|have)\b'), 'o': 'I no understand/know', 'c': "I don't understand / don't know", 'e': "Use 'don't' before verbs in negative English sentences."},
+        {'rx': RegExp(r'\b(i|we|they)\s+going\s+to\b'), 'o': 'I/we going to', 'c': 'I am / we are going to', 'e': "Pair '-ing' verbs with 'am' or 'are' (e.g., 'I am going to')."},
+        {'rx': RegExp(r'\bwhat\s+(do|does|did)\s+(you|he|she|they|we)\s+[a-z]+ing\b'), 'o': 'what do you ...-ing', 'c': 'what are you ...-ing?', 'e': "Form continuous questions with 'are' + '-ing' ('What are you asking about?'), not 'do'."},
+        {'rx': RegExp(r'\bgo(ing)?\s+to\s+the\s+(school|bed|work|college|university)\b'), 'o': 'go to the school/work', 'c': 'go to school / go to work', 'e': "Drop 'the' before 'school', 'work', or 'bed' for regular attendance."},
+        {'rx': RegExp(r'\b(near|close)\s+with\s+(my|the|his|her|their|our|a)\b'), 'o': 'near with ...', 'c': 'near ... / close to ...', 'e': "Use 'near' directly without 'with', or say 'close to'."},
+        {'rx': RegExp(r'\bwhat\s+do\s+you\s+think\s+about\s+what\s+(are\s+)?you\b'), 'o': 'what do you think about what are you...', 'c': 'Could you clarify what you are asking?', 'e': "Keep one clear question clause per sentence instead of nesting 'what... what...'."},
+        {'rx': RegExp(r'^(what|why|how|where|who|when)\??$'), 'o': spokenText.trim(), 'c': 'Could you explain what you mean?', 'e': 'Expand single-word question prompts into a polite full sentence.'},
       ];
       for (final r in rules) {
         if ((r['rx'] as RegExp).hasMatch(lower)) {
@@ -942,8 +954,28 @@ class LanguagePack20 {
           targetPhrase: 'ho venti anni',
         );
       }
+    } else if (bundle.code == 'pt') {
+      if (RegExp(r'\b(eu\s+)?sou\s+\d+\s+anos?\b').hasMatch(lower)) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'eu sou ... anos',
+          correction: 'eu tenho ... anos',
+          explanation: "Em português usa-se o verbo 'ter' para idade (Eu tenho 20 anos).",
+          targetPhrase: 'Eu tenho vinte anos',
+        );
+      }
+      if (RegExp(r'\beu\s+gosto\s+(?!de\b|do\b|da\b|muito\b)[a-záéíóúãõç]+').hasMatch(lower)) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'eu gosto ...',
+          correction: 'eu gosto de ...',
+          explanation: "O verbo 'gostar' pede a preposição 'de' antes do substantivo (gosto de).",
+          targetPhrase: 'Eu gosto de viajar',
+        );
+      }
     } else if (bundle.code == 'ja') {
-      if ((lower.contains('食べますでした') || lower.contains('行きますでした')) || (lower.contains('tabeta') && !lower.contains('mashita'))) {
+      if ((lower.contains('食べますでした') || lower.contains('行きますでした') || lower.contains('ますでした')) ||
+          ((lower.contains('tabeta') || lower.contains('食べた')) && !lower.contains('mashita') && !lower.contains('ました'))) {
         return const OfflineGrammarMatch(
           hasCorrection: true,
           original: '食べた / 〜ますでした',
@@ -962,8 +994,175 @@ class LanguagePack20 {
           targetPhrase: '보고 싶어요',
         );
       }
+    } else if (bundle.code == 'zh') {
+      if (RegExp(r'我是\d+岁').hasMatch(spokenText)) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: '我是...岁',
+          correction: '我今年二十岁',
+          explanation: "在中文里说年龄时不需要加'是'，直接说'我二十岁'。",
+          targetPhrase: '我今年二十岁',
+        );
+      }
+      if (spokenText.contains('昨天我去') && !spokenText.contains('了')) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: '昨天我去...',
+          correction: '我昨天去了',
+          explanation: "表达昨天做过的事通常在动词后面加上'了'。",
+          targetPhrase: '我昨天去了',
+        );
+      }
+    } else if (bundle.code == 'hi') {
+      if (spokenText.contains('मेरे को') || spokenText.contains('तेरे को')) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'मेरे को',
+          correction: 'मुझे',
+          explanation: "शुद्ध और स्वाभाविक हिंदी में 'मेरे को' की जगह 'मुझे' का उपयोग करें।",
+          targetPhrase: 'मुझे यह पसंद है',
+        );
+      }
+    } else if (bundle.code == 'ta') {
+      if (spokenText.contains('நேற்று') && (spokenText.contains('போறேன்') || spokenText.contains('போகிறேன்'))) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'நேற்று போகிறேன்',
+          correction: 'நான் நேற்று சென்றேன்',
+          explanation: "'நேற்று' கூறும்போது 'சென்றேன் / போனேன்' என்று சொல்ல வேண்டும்.",
+          targetPhrase: 'நான் நேற்று சென்றேன்',
+        );
+      }
+    } else if (bundle.code == 'si') {
+      if (spokenText.contains('ඊයේ') && (spokenText.contains('යනවා') || spokenText.contains('එනවා'))) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'මම ඊයේ යනවා',
+          correction: 'මම ඊයේ ගියා',
+          explanation: "'ඊයේ' ගැන කියද්දී අතීත කාලය ('ගියා' / 'ආවා') භාවිතා කරන්න.",
+          targetPhrase: 'මම ඊයේ ගියා',
+        );
+      }
+      if (spokenText.contains('මට පුළුවන් නෑ')) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'මට පුළුවන් නෑ',
+          correction: 'මට බැහැ',
+          explanation: "නොහැකියාව කියද්දී 'මට බැහැ' කියන්න.",
+          targetPhrase: 'මට කරන්න බැහැ',
+        );
+      }
+    } else if (bundle.code == 'ar') {
+      if (spokenText.contains('أمس') && (spokenText.contains('أذهب') || spokenText.contains('أروح'))) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'أذهب أمس',
+          correction: 'ذهبتُ أمس',
+          explanation: "عند التحدث عن 'أمس' نستخدم الفعل الماضي مثل 'ذهبتُ أمس'.",
+          targetPhrase: 'ذهبتُ أمس',
+        );
+      }
+    } else if (bundle.code == 'ru') {
+      if (lower.contains('вчера') && (lower.contains('я иду') || lower.contains('еду'))) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'вчера я иду',
+          correction: 'вчера я ходил',
+          explanation: "Со словом 'вчера' используйте прошедшее время: 'я ходил'.",
+          targetPhrase: 'вчера я ходил',
+        );
+      }
+    } else if (bundle.code == 'tr') {
+      if (lower.contains('dün') && (lower.contains('gidiyorum') || lower.contains('geliyorum'))) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'dün gidiyorum',
+          correction: 'dün gittim',
+          explanation: "'Dün' ile geçmiş zaman eki kullanılır: 'dün gittim'.",
+          targetPhrase: 'dün gittim',
+        );
+      }
+    } else if (bundle.code == 'nl') {
+      if (RegExp(r'\bik\s+heb\s+\d+\s+jaar\b').hasMatch(lower)) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'ik heb ... jaar',
+          correction: 'ik ben ... jaar oud',
+          explanation: "In het Nederlands gebruik je 'zijn' voor leeftijd.",
+          targetPhrase: 'Ik ben twintig jaar',
+        );
+      }
+    } else if (bundle.code == 'sv') {
+      if (RegExp(r'\bjag\s+har\s+\d+\s+år\b').hasMatch(lower)) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'jag har ... år',
+          correction: 'jag är ... år',
+          explanation: "På svenska säger man 'Jag är 20 år'.",
+          targetPhrase: 'Jag är tjugo år',
+        );
+      }
+    } else if (bundle.code == 'id') {
+      if (lower.contains('kemarin') && lower.contains('akan')) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'kemarin saya akan',
+          correction: 'kemarin saya sudah',
+          explanation: "Untuk waktu lampau ('kemarin'), gunakan 'sudah' bukan 'akan'.",
+          targetPhrase: 'kemarin saya sudah pergi',
+        );
+      }
+    } else if (bundle.code == 'th') {
+      if (spokenText.contains('เมื่อวาน') && spokenText.contains('จะไป')) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'เมื่อวานจะไป',
+          correction: 'เมื่อวานฉันไปมาแล้ว',
+          explanation: "สำหรับอดีต ('เมื่อวาน') ให้ใช้ 'ไปมาแล้ว' แทน 'จะไป'",
+          targetPhrase: 'เมื่อวานฉันไปมาแล้ว',
+        );
+      }
+    } else if (bundle.code == 'vi') {
+      if (lower.contains('hôm qua') && lower.contains('sẽ')) {
+        return const OfflineGrammarMatch(
+          hasCorrection: true,
+          original: 'hôm qua tôi sẽ',
+          correction: 'hôm qua tôi đã',
+          explanation: "Với 'hôm qua', hãy dùng thì quá khứ 'đã' thay cho 'sẽ'.",
+          targetPhrase: 'hôm qua tôi đã đi',
+        );
+      }
     }
 
     return const OfflineGrammarMatch(hasCorrection: false);
+  }
+
+  /// Detects English speech when the learner is practicing any non-English language.
+  static bool isEnglishInNonNativeSession(String spokenText, String targetLanguage) {
+    final bundle = resolve(targetLanguage);
+    if (bundle.code == 'en') return false;
+    final trimmed = spokenText.trim();
+    if (trimmed.length < 3) return false;
+
+    final nonLatinRegexMap = <String, RegExp>{
+      'ja': RegExp(r'[\u3040-\u30ff\u4e00-\u9faf]'),
+      'ko': RegExp(r'[\uac00-\ud7af\u1100-\u11ff]'),
+      'zh': RegExp(r'[\u4e00-\u9fff]'),
+      'hi': RegExp(r'[\u0900-\u097f]'),
+      'ta': RegExp(r'[\u0b80-\u0bff]'),
+      'si': RegExp(r'[\u0d80-\u0dff]'),
+      'ar': RegExp(r'[\u0600-\u06ff]'),
+      'ru': RegExp(r'[\u0400-\u04ff]'),
+      'th': RegExp(r'[\u0e00-\u0e7f]'),
+    };
+    final nativeRegex = nonLatinRegexMap[bundle.code];
+    if (nativeRegex != null) {
+      return !nativeRegex.hasMatch(trimmed) && RegExp(r'[a-zA-Z]{3,}').hasMatch(trimmed);
+    }
+
+    return RegExp(
+      r"\b(what do you|where is|how much|can you|i want to|i would like|my name is|good morning|thank you|i don't know|please tell me)\b",
+      caseSensitive: false,
+    ).hasMatch(trimmed);
   }
 }
