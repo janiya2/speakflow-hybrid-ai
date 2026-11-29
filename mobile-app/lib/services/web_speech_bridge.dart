@@ -28,3 +28,7 @@ void stopCallRingtone() {
 Future<String?> promptGeminiNano(String prompt, String lang) {
   return bridge.platformPromptGeminiNano(prompt, lang);
 }
+
+Future<String> requestMicPermission() {
+  return bridge.platformRequestMicPermission();
+}

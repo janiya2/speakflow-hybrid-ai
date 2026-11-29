@@ -154,6 +154,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   // Active Pronunciation Drill Loop State
   bool _isDrillMode = false;
   bool _hasMicPermission = true;
+  String _micStatusNote = '';
   int _nudgeCountForCurrentQuestion = 0;
   int _consecutiveSpeechAborts = 0;
   String _accumulatedSpeech = '';
@@ -360,13 +361,22 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
     // Only mark permanently denied if native OS explicitly denied permissions
     if (error.permanent == true || msg == 'error_permission') {
-      setState(() => _hasMicPermission = false);
+      setState(() {
+        _hasMicPermission = false;
+        _micStatusNote = 'Microphone permission denied — tap Mic On below to Allow';
+      });
       return;
     }
 
     // Aborted or network errors: avoid tight restart loops in browser when another tab holds the mic
     if (msg.contains('aborted') || msg.contains('not-allowed') || msg.contains('network')) {
       _consecutiveSpeechAborts++;
+      if (msg.contains('not-allowed')) {
+        setState(() {
+          _hasMicPermission = false;
+          _micStatusNote = 'Microphone blocked or unavailable — tap Mic On below to Allow';
+        });
+      }
       if (_consecutiveSpeechAborts == 2) {
         debugPrint('Microphone temporarily held or aborted repeatedly; pausing auto-restart until user interaction.');
       }
@@ -416,14 +426,45 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       }
     }
 
+    // Explicitly request browser microphone permission immediately when call starts
+    if (kIsWeb) {
+      final permStatus = await web_speech.requestMicPermission();
+      if (permStatus == 'not_found') {
+        if (mounted) {
+          setState(() {
+            _hasMicPermission = false;
+            _micStatusNote = 'No microphone detected on PC — check Windows Sound Input & tap Mic';
+          });
+        }
+      } else if (permStatus == 'denied') {
+        if (mounted) {
+          setState(() {
+            _hasMicPermission = false;
+            _micStatusNote = 'Microphone permission blocked — Allow in browser 🔒 icon & tap Mic';
+          });
+        }
+      } else if (permStatus == 'granted') {
+        if (mounted) {
+          setState(() {
+            _hasMicPermission = true;
+            _micStatusNote = '';
+          });
+        }
+      }
+    }
+
     // One-time Speech-to-Text initialization for zero-delay instant mic detection
     try {
       _isSttInitialized = await _speech.initialize(
-        options: [stt.SpeechToText.androidNoBluetooth],
         onStatus: _handleSpeechStatus,
         onError: _handleSpeechError,
       );
-      _hasMicPermission = await _speech.hasPermission;
+      final sttHasPerm = await _speech.hasPermission;
+      if (!kIsWeb) {
+        _hasMicPermission = sttHasPerm;
+      } else if (!sttHasPerm) {
+        _hasMicPermission = false;
+      }
       debugPrint('Speech STT initialized: $_isSttInitialized, hasPermission: $_hasMicPermission');
     } catch (e) {
       debugPrint('STT init exception: $e');
@@ -1253,7 +1294,6 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     try {
       if (!_isSttInitialized) {
         _isSttInitialized = await _speech.initialize(
-          options: [stt.SpeechToText.androidNoBluetooth],
           onStatus: _handleSpeechStatus,
           onError: _handleSpeechError,
         );
@@ -3614,9 +3654,11 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                                 _isBotSpeaking
                                     ? (_botSubtitle.isNotEmpty ? _botSubtitle : 'Coach ${_coach.name} is speaking...')
                                     : (_userSpeech.isEmpty
-                                        ? (_hasMicPermission
+                                        ? ((_hasMicPermission && _consecutiveSpeechAborts < 2)
                                             ? 'Listening to microphone... (Speak freely, AI listens continuously)'
-                                            : 'Tap the Microphone button below to speak')
+                                            : (_micStatusNote.isNotEmpty
+                                                ? _micStatusNote
+                                                : 'Microphone unavailable — tap Mic button below to Allow'))
                                         : '"$_userSpeech"'),
                                 key: ValueKey<String>(
                                   _isBotSpeaking ? 'bot_$_botSubtitle' : 'user_$_userSpeech',
@@ -3995,14 +4037,35 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                       // 1. MUTE MIC TOGGLE
                       InkWell(
                         onTap: () async {
-                          if (!_isSttInitialized || !_hasMicPermission) {
+                          if (!_isSttInitialized || !_hasMicPermission || _consecutiveSpeechAborts >= 2) {
                             _consecutiveSpeechAborts = 0;
+                            if (kIsWeb) {
+                              final permStatus = await web_speech.requestMicPermission();
+                              if (permStatus == 'not_found') {
+                                setState(() {
+                                  _hasMicPermission = false;
+                                  _micStatusNote = 'No microphone detected on PC — check Windows Sound Input & tap Mic';
+                                });
+                                return;
+                              } else if (permStatus == 'denied') {
+                                setState(() {
+                                  _hasMicPermission = false;
+                                  _micStatusNote = 'Microphone blocked in browser — Allow in 🔒 icon & tap Mic';
+                                });
+                                return;
+                              }
+                            }
                             _isSttInitialized = await _speech.initialize(
-                              options: [stt.SpeechToText.androidNoBluetooth],
+                              onStatus: _handleSpeechStatus,
+                              onError: _handleSpeechError,
                             );
                             final hasPerm = await _speech.hasPermission;
                             setState(() {
                               _hasMicPermission = hasPerm;
+                              if (hasPerm) {
+                                _micStatusNote = '';
+                                _isMuted = false;
+                              }
                             });
                             if (_isSttInitialized && _hasMicPermission) {
                               _startListening();

@@ -19,3 +19,5 @@ void platformPlayRingtone() {}
 void platformStopRingtone() {}
 
 Future<String?> platformPromptGeminiNano(String prompt, String lang) async => null;
+
+Future<String> platformRequestMicPermission() async => 'native';

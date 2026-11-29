@@ -2913,8 +2913,13 @@ export default function StudentWebApp() {
       checkVolume();
     } catch (err: any) {
       console.warn("Microphone access error / permission denied:", err);
-      if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+      const errName = String(err?.name || "");
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
         setMicPermissionError(true);
+        setSttAlertMessage("Microphone permission blocked — click Allow in the browser address bar and retry.");
+      } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+        setMicPermissionError(true);
+        setSttAlertMessage("No active microphone found on this computer — connect/enable a mic in Windows Sound Input or type below.");
       }
     }
   };
@@ -4230,6 +4235,9 @@ export default function StudentWebApp() {
     setHasTalkingVideoError(false);
     setHasIdleVideoError(false);
     stopCoachTalkingVideo();
+
+    // Always request/verify microphone permission immediately on call start user gesture
+    startMicVolumeMonitor();
 
     if (selectedDurationMinutes !== null) {
       setRemainingSeconds(selectedDurationMinutes * 60);
@@ -6906,9 +6914,20 @@ export default function StudentWebApp() {
 
                       {/* Microphone Permission Blocked Warning */}
                       {micPermissionError && (
-                        <div className="mt-0.5 px-3 py-1 rounded-xl bg-rose-500/20 border border-rose-500/50 text-rose-400 text-[10px] font-bold flex items-center gap-1.5">
+                        <div className="mt-0.5 px-3 py-1 rounded-xl bg-rose-500/20 border border-rose-500/50 text-rose-400 text-[10px] font-bold flex items-center gap-2 flex-wrap justify-center">
                           <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                          <span>Microphone blocked! Click the lock icon 🔒 in browser address bar to Allow.</span>
+                          <span>Microphone permission needed or no mic detected. Check browser Lock 🔒 icon / Windows Sound Input.</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMicPermissionError(false);
+                              setSttAlertMessage(null);
+                              startListening(true);
+                            }}
+                            className="px-2 py-0.5 rounded-lg bg-rose-500 text-white hover:bg-rose-400 transition-colors"
+                          >
+                            Retry Mic
+                          </button>
                         </div>
                       )}
 

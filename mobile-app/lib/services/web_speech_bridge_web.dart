@@ -17,6 +17,19 @@ external void _stopCallRingtone();
 @JS('promptGeminiNano')
 external JSPromise<JSString?> _promptGeminiNano(JSString prompt, JSString lang);
 
+@JS('requestMicPermission')
+external JSPromise<JSString> _requestMicPermission();
+
+Future<String> platformRequestMicPermission() async {
+  try {
+    final promise = _requestMicPermission();
+    final result = await promise.toDart;
+    return result.toDart;
+  } catch (e) {
+    return 'error';
+  }
+}
+
 Future<String?> platformPromptGeminiNano(String prompt, String lang) async {
   try {
     final promise = _promptGeminiNano(prompt.toJS, lang.toJS);

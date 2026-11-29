@@ -90,19 +90,28 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script>
-    // Prompt Chrome/browser for microphone permission on first user click
-    window.addEventListener('click', function requestMicOnce() {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        navigator.mediaDevices.getUserMedia({ audio: true })
-          .then(function(stream) {
-            stream.getTracks().forEach(function(t) { t.stop(); });
-            window.removeEventListener('click', requestMicOnce);
-          })
-          .catch(function(err) {
-            console.log('Microphone permission request:', err);
-          });
+    // Explicit Microphone Permission Helper called on Call Start & Mic Button Tap
+    window.requestMicPermission = async function() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return 'unsupported';
       }
-    }, { once: true });
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach(function(t) { t.stop(); });
+        console.log('🎤 Microphone permission granted and device active.');
+        return 'granted';
+      } catch (err) {
+        console.warn('Microphone permission request:', err);
+        const name = (err && err.name) ? String(err.name) : '';
+        if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          return 'not_found';
+        }
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          return 'denied';
+        }
+        return 'error:' + name;
+      }
+    };
 
     // Global audio player instance for fallback streaming audio (CORS-free standard audio)
     window._coachAudio = null;
