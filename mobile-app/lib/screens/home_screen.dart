@@ -639,7 +639,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void _checkAndPromptPaywall(Map<String, dynamic>? data) {
     if (_hasCheckedPaywallPrompt) return;
     _hasCheckedPaywallPrompt = true;
-    final isVip = data?['isVipMonthly'] == true;
+    final tier = (data?['subscriptionTier'] ?? '').toString().trim().toLowerCase();
+    final isVip = data?['isVipMonthly'] == true ||
+        data?['isVip'] == true ||
+        (tier.isNotEmpty && tier != 'free');
     if (!isVip) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Future.delayed(const Duration(milliseconds: 900), () {
