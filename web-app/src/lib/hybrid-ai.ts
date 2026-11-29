@@ -482,6 +482,7 @@ async function executeOnDeviceInference(
       const prompt = `Scenario: ${scenario}.\nHistory:\n${historySummary}\nUser said: "${spokenText}".\nCheck grammar carefully (set hasCorrection=true if broken like "I like to that") and respond naturally in character. Return ONLY JSON with: hasCorrection, original, correction, explanation, spokenReply, targetPhrase, nextQuestion.`;
       const result = await session.prompt(prompt);
       const latency = Math.round(performance.now() - startTime);
+      console.info(`[Chrome Prompt API] On-device Gemini Nano executed in ${latency}ms`);
       const parsed = JSON.parse(result);
       return {
         hasCorrection: Boolean(parsed.hasCorrection),
@@ -602,6 +603,7 @@ export async function initializeOnDeviceHybridModel(
           onDownloadProgress?.(progress);
         });
         isDeviceModelInitialized = true;
+        console.info("[Firebase AI Logic Hybrid SDK] On-device Gemini Nano model initialized & ready (PREFER_ON_DEVICE).");
         return true;
       }
     } catch (initErr: any) {
@@ -730,6 +732,9 @@ Respond strictly with a JSON object matching this schema:
       const cleanJson = rawText.replace(/^```json\s*|\s*```$/g, "").trim();
       const parsed = JSON.parse(cleanJson);
       const latency = Math.round(performance.now() - startTime);
+      console.info(
+        `[Firebase AI Logic Hybrid SDK] mode=${mode} | inferenceSource=${inferenceSource ?? (isLocalDevice ? "on_device" : "in_cloud")} | model=${isLocalDevice ? "gemini-nano" : cloudModelName} | latency=${latency}ms`
+      );
 
       return {
         hasCorrection: Boolean(parsed.hasCorrection),
@@ -796,6 +801,9 @@ Respond strictly with a JSON object matching this schema:
         const data = await apiRes.json();
         if (data && data.spokenReply) {
           const latency = Math.round(performance.now() - startTime);
+          console.info(
+            `[SpeakFlow Cloud Failover] route=/api/chat | inferenceSource=in_cloud | model=${data.modelIdentifier || data.modelUsed || "gemini-2.5-flash"} | latency=${latency}ms`
+          );
           return {
             hasCorrection: Boolean(data.hasCorrection),
             original: data.original || "",
