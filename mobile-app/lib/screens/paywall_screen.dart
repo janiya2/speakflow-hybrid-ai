@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'terms_policy_screen.dart';
@@ -43,30 +43,15 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
   // Defaults fallback
   int _trialDays = 3;
-  String _weeklyPrice = '\$9.99';
-  String _monthlyPrice = '\$19.99';
-  String _yearlyPrice = '\$39.99';
+  String _weeklyPrice = '\$1.99';
+  String _monthlyPrice = '\$3.99';
+  String _yearlyPrice = '\$39.00';
   String _yearlySavings = 'Save 92%';
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgGradientColors = isDark
-        ? const [
-            Color(0xFF090E1E),
-            Color(0xFF0F1733),
-            Color(0xFF0B1124),
-            Color(0xFF070B16),
-          ]
-        : const [
-            Color(0xFFDCE7FE),
-            Color(0xFFEDF2FF),
-            Color(0xFFF8FAFC),
-            Colors.white,
-          ];
-
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF070B16) : const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF4F7FF),
       body: StreamBuilder<DocumentSnapshot>(
         stream: FirebaseFirestore.instance
             .collection('lang_settings')
@@ -84,30 +69,35 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
           return Stack(
             children: [
-              // 1. Soft Ambient Studio Background
+              // 1. Bright Airy Light Studio Gradient Background
               Container(
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   gradient: LinearGradient(
-                    colors: bgGradientColors,
+                    colors: [
+                      Color(0xFFDCE8FF),
+                      Color(0xFFECF2FF),
+                      Color(0xFFF8FAFC),
+                      Colors.white,
+                    ],
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.28, 0.58, 1.0],
+                    stops: [0.0, 0.30, 0.62, 1.0],
                   ),
                 ),
               ),
 
-              // Decorative ambient glow orbs
+              // Subtle top-right pastel indigo ambient halo
               Positioned(
-                top: -60,
-                right: -50,
+                top: -50,
+                right: -40,
                 child: Container(
-                  width: 210,
-                  height: 210,
+                  width: 200,
+                  height: 200,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        const Color(0xFF6366F1).withValues(alpha: isDark ? 0.25 : 0.16),
+                        const Color(0xFF6366F1).withValues(alpha: 0.14),
                         Colors.transparent,
                       ],
                     ),
@@ -124,18 +114,18 @@ class _PaywallScreenState extends State<PaywallScreen> {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       // Top Action Bar (Close & Restore)
-                      _buildTopBar(isDark),
+                      _buildTopBar(),
 
                       const SizedBox(height: 12),
 
-                      // Custom 3D AI Studio Hero Banner
-                      _buildProHeroBanner(isDark),
+                      // Custom Light-Theme Learner & Robot Coach 3D Artwork
+                      _buildProHeroBanner(),
 
                       const SizedBox(height: 16),
 
                       // Pro Membership Badge
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
                             colors: [Color(0xFF4F46E5), Color(0xFF7C3AED)],
@@ -143,7 +133,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                           borderRadius: BorderRadius.circular(20),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF4F46E5).withValues(alpha: 0.28),
+                              color: const Color(0xFF4F46E5).withValues(alpha: 0.25),
                               blurRadius: 10,
                               offset: const Offset(0, 3),
                             ),
@@ -170,11 +160,11 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       const SizedBox(height: 10),
 
                       // Main Bold Headline
-                      Text(
+                      const Text(
                         'Unlock Full Access',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          color: Color(0xFF0F172A),
                           fontSize: 28,
                           fontWeight: FontWeight.w900,
                           letterSpacing: -0.6,
@@ -185,13 +175,11 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       const SizedBox(height: 6),
 
                       // Subtitle
-                      Text(
-                        'Master any of 20 languages with 24/7 AI voice coaches',
+                      const Text(
+                        'Learn anytime and anywhere at your own pace',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: isDark
-                              ? const Color(0xFF94A3B8)
-                              : const Color(0xFF475569).withValues(alpha: 0.92),
+                          color: Color(0xFF475569),
                           fontSize: 13.5,
                           fontWeight: FontWeight.w500,
                         ),
@@ -199,13 +187,13 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
                       const SizedBox(height: 18),
 
-                      // Feature Highlights Bento Card
-                      _buildFeatureBullets(isDark),
+                      // Clean White Feature Highlights Bento Card
+                      _buildFeatureBullets(),
 
                       const SizedBox(height: 22),
 
-                      // Subscription Tiers (Weekly with Trial, Monthly, Yearly)
-                      _buildTierCards(isDark),
+                      // High-Contrast Subscription Tier Cards with Clear Pricing
+                      _buildTierCards(),
 
                       const SizedBox(height: 18),
 
@@ -215,22 +203,20 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       const SizedBox(height: 10),
 
                       // Auto-renewal reassurance
-                      Row(
+                      const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
                             Icons.verified_user_outlined,
                             size: 14,
-                            color: isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
+                            color: Color(0xFF059669),
                           ),
-                          const SizedBox(width: 6),
+                          SizedBox(width: 6),
                           Text(
-                            'Auto-renewable â€¢ Cancel anytime with 1 tap',
+                            'Auto-renewable \u2022 Cancel anytime',
                             style: TextStyle(
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B),
-                              fontSize: 12,
+                              color: Color(0xFF475569),
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -240,7 +226,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       const SizedBox(height: 14),
 
                       // Bottom Legal Fine Print
-                      _buildLegalDisclaimer(isDark),
+                      _buildLegalDisclaimer(),
                     ],
                   ),
                 ),
@@ -249,10 +235,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
               // Processing overlay
               if (_isProcessing)
                 Container(
-                  color: Colors.black45,
+                  color: Colors.black38,
                   child: const Center(
                     child: CircularProgressIndicator(
-                      color: Color(0xFF6366F1),
+                      color: Color(0xFF4F46E5),
                     ),
                   ),
                 ),
@@ -266,15 +252,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
   // -------------------------------------------------------------
   // TOP ACTION BAR
   // -------------------------------------------------------------
-  Widget _buildTopBar(bool isDark) {
-    final pillColor = isDark
-        ? Colors.white.withValues(alpha: 0.1)
-        : Colors.white.withValues(alpha: 0.9);
-    final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.14)
-        : const Color(0xFFE2E8F0);
-    final textColor = isDark ? Colors.white70 : const Color(0xFF475569);
-
+  Widget _buildTopBar() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -285,9 +263,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: pillColor,
+                color: Colors.white.withValues(alpha: 0.94),
                 shape: BoxShape.circle,
-                border: Border.all(color: borderColor),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.06),
@@ -296,9 +274,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
                   ),
                 ],
               ),
-              child: Icon(
+              child: const Icon(
                 Icons.close_rounded,
-                color: textColor,
+                color: Color(0xFF334155),
                 size: 20,
               ),
             ),
@@ -310,9 +288,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
-              color: pillColor,
+              color: Colors.white.withValues(alpha: 0.94),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: borderColor),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.05),
@@ -321,12 +299,12 @@ class _PaywallScreenState extends State<PaywallScreen> {
                 ),
               ],
             ),
-            child: Text(
+            child: const Text(
               'Restore',
               style: TextStyle(
-                color: textColor,
+                color: Color(0xFF334155),
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -336,32 +314,33 @@ class _PaywallScreenState extends State<PaywallScreen> {
   }
 
   // -------------------------------------------------------------
-  // PRO STUDIO 3D HERO BANNER
+  // LIGHT-THEME HERO BANNER (LEARNER + ROBOT COACH)
   // -------------------------------------------------------------
-  Widget _buildProHeroBanner(bool isDark) {
+  Widget _buildProHeroBanner() {
     return Container(
       width: double.infinity,
-      height: 196,
+      height: 204,
       decoration: BoxDecoration(
+        color: const Color(0xFFE8F0FE),
         borderRadius: BorderRadius.circular(26),
         border: Border.all(
-          color: const Color(0xFF6366F1).withValues(alpha: isDark ? 0.5 : 0.35),
-          width: 1.5,
+          color: Colors.white,
+          width: 2.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF4F46E5).withValues(alpha: isDark ? 0.36 : 0.24),
+            color: const Color(0xFF4F46E5).withValues(alpha: 0.14),
             blurRadius: 24,
             offset: const Offset(0, 10),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(25),
+        borderRadius: BorderRadius.circular(24),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Generated 3D AI Voice Studio Artwork
+            // Generated Learner & AI Robot 3D Light Illustration
             Image.asset(
               'assets/images/paywall_pro_hero.jpg',
               fit: BoxFit.cover,
@@ -370,7 +349,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                 return Container(
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [Color(0xFF131836), Color(0xFF252E6E)],
+                      colors: [Color(0xFFDCE8FF), Color(0xFFF3F7FF)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -379,106 +358,96 @@ class _PaywallScreenState extends State<PaywallScreen> {
                     child: Icon(
                       Icons.graphic_eq_rounded,
                       size: 64,
-                      color: Color(0xFF818CF8),
+                      color: Color(0xFF4F46E5),
                     ),
                   ),
                 );
               },
             ),
 
-            // Subtle bottom contrast gradient for pill legibility
-            Positioned.fill(
+            // Soft bottom pearl gradient only along the lower edge for crisp badge readability
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 62,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
                       Colors.transparent,
-                      const Color(0xFF0B1026).withValues(alpha: 0.75),
+                      const Color(0xFF0F172A).withValues(alpha: 0.28),
                     ],
-                    begin: Alignment.center,
+                    begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                   ),
                 ),
               ),
             ),
 
-            // Top-right Neural Speed Badge
+            // Bottom Floating Frosted Pills (Crisp UTF-8 Bullet + High Contrast)
             Positioned(
-              top: 12,
+              left: 12,
               right: 12,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.bolt_rounded, color: Color(0xFF34D399), size: 13),
-                    SizedBox(width: 4),
-                    Text(
-                      'Hybrid AI Studio',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Bottom-left Live Voice Pill
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 12,
+              bottom: 10,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5.5),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
+                      color: Colors.white.withValues(alpha: 0.94),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         CircleAvatar(
                           radius: 3.5,
-                          backgroundColor: Color(0xFF34D399),
+                          backgroundColor: Color(0xFF10B981),
                         ),
                         SizedBox(width: 6),
                         Text(
-                          '8 AI Coaches â€¢ 20 Languages',
+                          '8 AI Coaches \u2022 20 Languages',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: Color(0xFF0F172A),
                             fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.24),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF34D399).withValues(alpha: 0.5)),
-                    ),
-                    child: const Text(
-                      'HD Voice',
-                      style: TextStyle(
-                        color: Color(0xFFA7F3D0),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
+                      color: const Color(0xFFECFDF5).withValues(alpha: 0.96),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.45),
                       ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.bolt_rounded, color: Color(0xFF059669), size: 13),
+                        SizedBox(width: 3),
+                        Text(
+                          'HD Voice AI',
+                          style: TextStyle(
+                            color: Color(0xFF065F46),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -491,9 +460,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
   }
 
   // -------------------------------------------------------------
-  // FEATURE HIGHLIGHTS BENTO CARD
+  // FEATURE HIGHLIGHTS BENTO CARD (CLEAN LIGHT SURFACE)
   // -------------------------------------------------------------
-  Widget _buildFeatureBullets(bool isDark) {
+  Widget _buildFeatureBullets() {
     final features = [
       (
         icon: Icons.mic_rounded,
@@ -522,19 +491,15 @@ class _PaywallScreenState extends State<PaywallScreen> {
     ];
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF111830).withValues(alpha: 0.88) : Colors.white.withValues(alpha: 0.92),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0),
-        ),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
           BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.3)
-                : const Color(0xFF4F46E5).withValues(alpha: 0.06),
-            blurRadius: 16,
+            color: const Color(0xFF4F46E5).withValues(alpha: 0.06),
+            blurRadius: 18,
             offset: const Offset(0, 6),
           ),
         ],
@@ -543,19 +508,19 @@ class _PaywallScreenState extends State<PaywallScreen> {
         children: List.generate(features.length, (i) {
           final item = features[i];
           return Padding(
-            padding: EdgeInsets.only(bottom: i == features.length - 1 ? 0 : 10),
+            padding: EdgeInsets.only(bottom: i == features.length - 1 ? 0 : 11),
             child: Row(
               children: [
                 Container(
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: item.color.withValues(alpha: isDark ? 0.2 : 0.12),
+                    color: item.color.withValues(alpha: 0.11),
                     borderRadius: BorderRadius.circular(11),
                   ),
                   child: Icon(
                     item.icon,
-                    color: isDark ? item.color.withValues(alpha: 0.95) : item.color,
+                    color: item.color,
                     size: 19,
                   ),
                 ),
@@ -566,16 +531,16 @@ class _PaywallScreenState extends State<PaywallScreen> {
                     children: [
                       Text(
                         item.title,
-                        style: TextStyle(
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        style: const TextStyle(
+                          color: Color(0xFF0F172A),
                           fontSize: 13.5,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       Text(
                         item.desc,
-                        style: TextStyle(
-                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        style: const TextStyle(
+                          color: Color(0xFF64748B),
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
                         ),
@@ -583,10 +548,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
                     ],
                   ),
                 ),
-                Icon(
+                const Icon(
                   Icons.check_circle_rounded,
-                  color: const Color(0xFF10B981).withValues(alpha: 0.9),
-                  size: 18,
+                  color: Color(0xFF10B981),
+                  size: 19,
                 ),
               ],
             ),
@@ -597,19 +562,21 @@ class _PaywallScreenState extends State<PaywallScreen> {
   }
 
   // -------------------------------------------------------------
-  // TIER SELECTION CARDS
+  // TIER SELECTION CARDS (HIGH-CONTRAST LIGHT MODE + BOLD PRICES)
   // -------------------------------------------------------------
-  Widget _buildTierCards(bool isDark) {
+  Widget _buildTierCards() {
     return Column(
       children: [
         // 1. Weekly Card (With Free Trial)
         _buildTierOptionCard(
           index: 0,
-          isDark: isDark,
           title: 'Weekly',
-          subtitle: '$_trialDays-day free trial, then USD $_weeklyPrice/week',
+          subtitle: '$_trialDays-day free trial, then auto-renews',
+          priceText: _weeklyPrice,
+          periodText: '/ week',
           badgeText: 'No payment now',
           badgeColor: const Color(0xFF10B981),
+          floatingTopBadge: true,
         ),
 
         const SizedBox(height: 12),
@@ -617,11 +584,13 @@ class _PaywallScreenState extends State<PaywallScreen> {
         // 2. Monthly Card
         _buildTierOptionCard(
           index: 1,
-          isDark: isDark,
           title: 'Monthly',
-          subtitle: 'USD $_monthlyPrice/month',
+          subtitle: 'Full unlimited access billed monthly',
+          priceText: _monthlyPrice,
+          periodText: '/ month',
           badgeText: 'Popular',
-          badgeColor: const Color(0xFF6366F1),
+          badgeColor: const Color(0xFF4F46E5),
+          floatingTopBadge: false,
         ),
 
         const SizedBox(height: 12),
@@ -629,11 +598,13 @@ class _PaywallScreenState extends State<PaywallScreen> {
         // 3. Yearly Card (With Big Savings)
         _buildTierOptionCard(
           index: 2,
-          isDark: isDark,
           title: 'Yearly',
-          subtitle: 'USD $_yearlyPrice/year',
-          badgeText: 'Best Value â€¢ $_yearlySavings',
-          badgeColor: const Color(0xFF10B981),
+          subtitle: 'Best value \u2022 Full year Pro access',
+          priceText: _yearlyPrice,
+          periodText: '/ year',
+          badgeText: _yearlySavings,
+          badgeColor: const Color(0xFF059669),
+          floatingTopBadge: false,
         ),
       ],
     );
@@ -641,16 +612,15 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
   Widget _buildTierOptionCard({
     required int index,
-    required bool isDark,
     required String title,
     required String subtitle,
+    required String priceText,
+    required String periodText,
     required String badgeText,
     required Color badgeColor,
+    required bool floatingTopBadge,
   }) {
     final isSelected = _selectedTierIndex == index;
-    final cardSurface = isSelected
-        ? (isDark ? const Color(0xFF18224A) : const Color(0xFFF3F6FF))
-        : (isDark ? const Color(0xFF111830) : Colors.white);
 
     return Stack(
       clipBehavior: Clip.none,
@@ -665,19 +635,17 @@ class _PaywallScreenState extends State<PaywallScreen> {
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
             decoration: BoxDecoration(
-              color: cardSurface,
+              color: isSelected ? const Color(0xFFF0F4FF) : Colors.white,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: isSelected
-                    ? const Color(0xFF6366F1)
-                    : (isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0)),
-                width: isSelected ? 2.0 : 1.2,
+                color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFFE2E8F0),
+                width: isSelected ? 2.2 : 1.2,
               ),
               boxShadow: [
                 BoxShadow(
                   color: isSelected
-                      ? const Color(0xFF4F46E5).withValues(alpha: isDark ? 0.28 : 0.14)
-                      : Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+                      ? const Color(0xFF4F46E5).withValues(alpha: 0.14)
+                      : Colors.black.withValues(alpha: 0.04),
                   blurRadius: isSelected ? 16 : 8,
                   offset: const Offset(0, 4),
                 ),
@@ -697,9 +665,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                             colors: [Color(0xFF4F46E5), Color(0xFF7C3AED)],
                           )
                         : null,
-                    color: isSelected
-                        ? null
-                        : (isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0)),
+                    color: isSelected ? null : const Color(0xFFE2E8F0),
                   ),
                   child: isSelected
                       ? const Icon(
@@ -709,27 +675,52 @@ class _PaywallScreenState extends State<PaywallScreen> {
                         )
                       : null,
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 12),
 
-                // Title & Price subtitle
+                // Plan Name & Sub-label + Inline Pill for Monthly/Yearly
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            title,
+                            style: const TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          if (!floatingTopBadge) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: badgeColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: badgeColor.withValues(alpha: 0.30),
+                                ),
+                              ),
+                              child: Text(
+                                badgeText,
+                                style: TextStyle(
+                                  color: badgeColor,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 3),
                       Text(
                         subtitle,
-                        style: TextStyle(
-                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                          fontSize: 12.5,
+                        style: const TextStyle(
+                          color: Color(0xFF475569),
+                          fontSize: 12,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -737,33 +728,38 @@ class _PaywallScreenState extends State<PaywallScreen> {
                   ),
                 ),
 
-                // Savings / Popular pill
-                if (index != 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: badgeColor.withValues(alpha: isDark ? 0.2 : 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: badgeColor.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Text(
-                      badgeText,
+                const SizedBox(width: 10),
+
+                // Prominent Right-Aligned High-Contrast Price Display
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      priceText,
                       style: TextStyle(
-                        color: isDark ? badgeColor.withValues(alpha: 0.95) : badgeColor,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11.5,
+                        color: isSelected ? const Color(0xFF4338CA) : const Color(0xFF0F172A),
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.4,
                       ),
                     ),
-                  ),
+                    Text(
+                      periodText,
+                      style: const TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
         ),
 
         // Floating "No payment now" badge on top right for Weekly Trial
-        if (index == 0)
+        if (floatingTopBadge)
           Positioned(
             top: -10,
             right: 14,
@@ -776,7 +772,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.38),
+                    color: const Color(0xFF10B981).withValues(alpha: 0.35),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -822,7 +818,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF4F46E5).withValues(alpha: 0.42),
+            color: const Color(0xFF4F46E5).withValues(alpha: 0.38),
             blurRadius: 18,
             offset: const Offset(0, 7),
           ),
@@ -863,15 +859,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
   // -------------------------------------------------------------
   // LEGAL DISCLAIMER
   // -------------------------------------------------------------
-  Widget _buildLegalDisclaimer(bool isDark) {
+  Widget _buildLegalDisclaimer() {
     String currentPriceText = 'USD $_weeklyPrice/week after $_trialDays days free trial';
     if (_selectedTierIndex == 1) currentPriceText = 'USD $_monthlyPrice/month';
     if (_selectedTierIndex == 2) currentPriceText = 'USD $_yearlyPrice/year';
-
-    final linkColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final bodyColor = isDark
-        ? const Color(0xFF64748B)
-        : const Color(0xFF94A3B8).withValues(alpha: 0.9);
 
     return Column(
       children: [
@@ -880,26 +871,26 @@ class _PaywallScreenState extends State<PaywallScreen> {
           children: [
             GestureDetector(
               onTap: () => _openLegalDocs(0),
-              child: Text(
+              child: const Text(
                 'Terms of Service',
                 style: TextStyle(
-                  color: linkColor,
+                  color: Color(0xFF64748B),
                   fontSize: 11,
                   decoration: TextDecoration.underline,
                   fontWeight: FontWeight.w500,
                 ),
               ),
             ),
-            Text(
+            const Text(
               ' & ',
-              style: TextStyle(color: bodyColor, fontSize: 11),
+              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
             ),
             GestureDetector(
               onTap: () => _openLegalDocs(1),
-              child: Text(
+              child: const Text(
                 'Privacy Policy',
                 style: TextStyle(
-                  color: linkColor,
+                  color: Color(0xFF64748B),
                   fontSize: 11,
                   decoration: TextDecoration.underline,
                   fontWeight: FontWeight.w500,
@@ -913,7 +904,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
           'Please note: Your Google Play account payment method will automatically be charged $currentPriceText. Cancel your subscription at least 24 hours before the current subscription period ends to avoid being charged for a new period. Manage or cancel subscriptions anytime in Google Play Store settings.',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: bodyColor,
+            color: const Color(0xFF64748B).withValues(alpha: 0.85),
             fontSize: 10,
             height: 1.35,
           ),
@@ -942,7 +933,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
     if (restored) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Your Pro subscription was successfully restored! ðŸŽ‰'),
+          content: Text('Your Pro subscription was successfully restored! \u{1F389}'),
           backgroundColor: Color(0xFF10B981),
           behavior: SnackBarBehavior.floating,
         ),
@@ -1011,13 +1002,12 @@ class _PaywallScreenState extends State<PaywallScreen> {
       }
 
       // Show celebratory dialog
-      final isDark = Theme.of(context).brightness == Brightness.dark;
       await showDialog(
         context: context,
         barrierDismissible: false,
         builder: (ctx) {
           return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF111830) : Colors.white,
+            backgroundColor: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1026,21 +1016,19 @@ class _PaywallScreenState extends State<PaywallScreen> {
                 Container(
                   width: 64,
                   height: 64,
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF10B981).withValues(alpha: 0.2)
-                        : const Color(0xFFDCFCE7),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFDCFCE7),
                     shape: BoxShape.circle,
                   ),
                   child: const Center(
-                    child: Text('ðŸŽ‰', style: TextStyle(fontSize: 32)),
+                    child: Text('\u{1F389}', style: TextStyle(fontSize: 32)),
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(
+                const Text(
                   'Welcome to Pro!',
                   style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    color: Color(0xFF0F172A),
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
                   ),
@@ -1051,10 +1039,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       ? 'Your $_trialDays-day free trial has been activated! Enjoy unlimited AI conversations.'
                       : 'Your $tierName is now active! All conversation topics & coaches are unlocked.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                    fontSize: 13,
-                  ),
+                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
                 ),
                 const SizedBox(height: 20),
                 SizedBox(
@@ -1093,4 +1078,3 @@ class _PaywallScreenState extends State<PaywallScreen> {
     }
   }
 }
-
