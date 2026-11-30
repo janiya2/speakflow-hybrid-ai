@@ -602,6 +602,15 @@ let isDeviceModelInitialized = false;
 let isNanoSessionWarm = false;
 let nanoWarmupPromise: Promise<boolean> | null = null;
 
+// Text-only Chrome Prompt API options: avoids @firebase/ai's default { type: "image" }
+// requirement which can cause PREFER_ON_DEVICE to skip available text-only Gemini Nano.
+const TEXT_ON_DEVICE_PARAMS = {
+  createOptions: {
+    expectedInputs: [{ type: "text", languages: ["en"] }],
+    expectedOutputs: [{ type: "text", languages: ["en"] }],
+  },
+} as any;
+
 /**
  * Explicitly initializes / downloads the Chrome on-device Gemini Nano model via
  * Firebase AI Logic `model.initializeDeviceModel(...)` after a user interaction,
@@ -621,7 +630,7 @@ export async function initializeOnDeviceHybridModel(
       const model = getGenerativeModel(ai, {
         mode: InferenceMode.PREFER_ON_DEVICE,
         inCloudParams: { model: "gemini-3.5-flash" },
-        onDeviceParams: {},
+        onDeviceParams: TEXT_ON_DEVICE_PARAMS,
       });
       if (typeof (model as any).initializeDeviceModel === "function") {
         await (model as any).initializeDeviceModel((progress: number) => {
@@ -636,7 +645,7 @@ export async function initializeOnDeviceHybridModel(
             try {
               const warmModel = getGenerativeModel(ai, {
                 mode: InferenceMode.ONLY_ON_DEVICE,
-                onDeviceParams: {},
+                onDeviceParams: TEXT_ON_DEVICE_PARAMS,
               });
               await warmModel.generateContent("OK");
               isNanoSessionWarm = true;
@@ -875,17 +884,13 @@ Rules:
 - Keep spokenReply + nextQuestion conversational and under 24 words total in ${language}.
 JSON only: {"hasCorrection":boolean,"original":string,"correction":string,"explanation":string,"targetPhrase":string,"spokenReply":string,"nextQuestion":string}`;
 
-      // If Nano is still cold-loading on first turn in 'auto' mode, serve instant Firebase Cloud (~1s) while Nano warms up in background
-      let mode = modeSetting === "cloud_only"
+      // Always honor PREFER_ON_DEVICE in 'auto' mode so Turn 1 runs On-Device Nano whenever available
+      // (with automatic Cloud failover via Firebase AI Logic if Nano is unavailable or times out >8s)
+      const mode = modeSetting === "cloud_only"
         ? InferenceMode.ONLY_IN_CLOUD
         : modeSetting === "nano_only"
         ? InferenceMode.ONLY_ON_DEVICE
         : InferenceMode.PREFER_ON_DEVICE;
-
-      if (modeSetting === "auto" && !isNanoSessionWarm) {
-        mode = InferenceMode.ONLY_IN_CLOUD;
-        console.info("[Firebase AI Logic Hybrid SDK] On-device Nano still warming in background -> fast Cloud turn while Nano prepares.");
-      }
 
       const runFirebaseSdkCall = async (targetMode: InferenceMode, timeoutMs?: number, overrideModel?: string) => {
         const targetModel = getGenerativeModel(ai, {
@@ -899,7 +904,7 @@ JSON only: {"hasCorrection":boolean,"original":string,"correction":string,"expla
               thinkingConfig: { thinkingBudget: 0 },
             },
           },
-          onDeviceParams: {},
+          onDeviceParams: TEXT_ON_DEVICE_PARAMS,
         });
         const p = targetModel.generateContent(prompt);
         return timeoutMs
