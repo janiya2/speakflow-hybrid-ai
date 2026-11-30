@@ -2,6 +2,8 @@
 
 [![Google Firebase Hackathon](https://img.shields.io/badge/Google%20Firebase-%23BuildHybridAI%202026-FFA000?style=for-the-badge&logo=firebase&logoColor=white)](https://firebase.google.com/)
 [![Live Web Demo](https://img.shields.io/badge/Live%20Demo-speakflow--hybrid--ai.vercel.app-00C853?style=for-the-badge&logo=vercel&logoColor=white)](https://speakflow-hybrid-ai.vercel.app)
+[![Demo Video](https://img.shields.io/badge/Demo%20Video-YouTube%20(3m18s)-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/lAGfEZvfd28)
+[![Admin Panel](https://img.shields.io/badge/Admin%20CMS-Read--Only%20Judge%20Preview-6366F1?style=for-the-badge&logo=vercel&logoColor=white)](https://speakflow-hybrid-ai-admin.vercel.app)
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase%20AI%20Logic-Official%20Hybrid%20SDK-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/docs/ai-logic)
 [![Gemini Nano On-Device](https://img.shields.io/badge/On--Device-Gemini%20Nano%20%5BAICore%20%7C%20Prompt%20API%5D-34A853?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
 [![Gemini 2.5 Flash Cloud](https://img.shields.io/badge/Cloud-Gemini%202.5%20Flash-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://aistudio.google.com/)
@@ -9,9 +11,15 @@
 [![Next.js 14 LTS](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
-> **Live Web App Demo:** [https://speakflow-hybrid-ai.vercel.app](https://speakflow-hybrid-ai.vercel.app) — Click **Judge One-Click Access** on `/login` or the landing CTA for instant evaluation (use a clean Chrome profile / Incognito window with third-party extensions disabled to avoid unrelated extension warnings in DevTools).
+> **🎬 Watch Full Demo Video (YouTube):** [https://youtu.be/lAGfEZvfd28](https://youtu.be/lAGfEZvfd28)
 >
-> **Direct Android APK Download (v1.0.11):** [speakflow-ai-v1.0.11.apk (124.4 MB)](https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.11/speakflow-ai-v1.0.11.apk) — Install on Android (`minSdk 26+`); invokes native `com.google.firebase:firebase-ai` `OnDeviceConfig` (`OnDeviceModelOption.PREVIEW`) on AICore devices.
+> **🌐 Live Web App Demo:** [https://speakflow-hybrid-ai.vercel.app](https://speakflow-hybrid-ai.vercel.app) — Click **Judge One-Click Access** on `/login` or the landing CTA for instant evaluation (use a clean Chrome profile / Incognito window with third-party extensions disabled to avoid unrelated extension warnings in DevTools).
+>
+> **🛡️ Live Admin Control Panel:** [https://speakflow-hybrid-ai-admin.vercel.app](https://speakflow-hybrid-ai-admin.vercel.app) — Click **Judge Read-Only Access** on `/login` to inspect Landing CMS, Scenarios, Hybrid AI Model Config & Leaderboard Telemetry safely.
+>
+> **📦 Direct Android APK Download (v1.0.11 — Immediate Install):** [speakflow-ai-v1.0.11.apk (124.4 MB)](https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.11/speakflow-ai-v1.0.11.apk) — Install on Android (`minSdk 26+`); invokes native `com.google.firebase:firebase-ai` `OnDeviceConfig` (`OnDeviceModelOption.PREVIEW`) on AICore devices.
+>
+> **📱 Google Play Store (Production Track):** [https://play.google.com/store/apps/details?id=com.innoxpert.speakflow](https://play.google.com/store/apps/details?id=com.innoxpert.speakflow) *(Production access granted; store listing update currently in Google Play review — please use the Direct APK link above if Google Play propagation is still pending).*
 
 > **SpeakFlow AI** is a real-time conversational AI language tutor across **20 global languages** built for Google's **#BuildHybridAI 2026** Hackathon. Powered by the **Firebase AI Logic Hybrid Inference SDK** (`firebase/ai` on Web, `firebase_ai` + native Kotlin `com.google.firebase:firebase-ai` `OnDeviceConfig` on Android), it dynamically arbitrates between **On-Device Gemini Nano** (via Chrome Prompt API / Android AICore) and **Cloud Gemini Flash**, backed by an honest zero-network **Local Offline Resilience NLP Core**, 60 FPS interactive video coaches, and dual-tier speech synthesis.
 
