@@ -31,8 +31,8 @@ android {
         applicationId = "com.innoxpert.speakflow"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
-        versionCode = 11
-        versionName = "1.0.9"
+        versionCode = 12
+        versionName = "1.0.10"
     }
 
     signingConfigs {

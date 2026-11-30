@@ -3902,66 +3902,114 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Page Header & Season Pill
-                        Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(14),
-                                child: Image.asset(
-                                  'assets/images/app_logo.png',
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
+                        // Achievement Hero Banner Header (Student + AI Robot Trophy Illustration)
+                        Container(
+                          width: double.infinity,
+                          height: 132,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: _isDarkMode
+                                  ? const Color(0xFF6366F1).withValues(alpha: 0.45)
+                                  : const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                              width: 1.3,
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF3B82F6).withValues(alpha: _isDarkMode ? 0.24 : 0.14),
+                                blurRadius: 18,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(21),
+                            child: Stack(
+                              fit: StackFit.expand,
                               children: [
-                                Text(
-                                  'Weekly Targets & Podium',
-                                  style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold, fontSize: 17),
+                                Image.asset(
+                                  'assets/images/targets_achievement_hero.jpg',
+                                  fit: BoxFit.cover,
+                                  alignment: Alignment.centerRight,
                                 ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF10B981).withOpacity(0.18),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4)),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.centerLeft,
+                                      end: Alignment.centerRight,
+                                      colors: [
+                                        const Color(0xFF070D24).withValues(alpha: 0.94),
+                                        const Color(0xFF0B1538).withValues(alpha: 0.78),
+                                        const Color(0xFF0B1538).withValues(alpha: 0.08),
+                                      ],
+                                      stops: const [0.0, 0.56, 1.0],
+                                    ),
                                   ),
-                                  child: const Text(
-                                    'Season 1 Live',
-                                    style: TextStyle(color: Color(0xFF34D399), fontSize: 9.5, fontWeight: FontWeight.bold),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                  child: FractionallySizedBox(
+                                    alignment: Alignment.centerLeft,
+                                    widthFactor: 0.62,
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF10B981).withValues(alpha: 0.22),
+                                            borderRadius: BorderRadius.circular(20),
+                                            border: Border.all(color: const Color(0xFF34D399).withValues(alpha: 0.5)),
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.emoji_events_rounded, color: Color(0xFFFBBF24), size: 11),
+                                              SizedBox(width: 4),
+                                              Text(
+                                                'SEASON 1 LIVE',
+                                                style: TextStyle(
+                                                  color: Color(0xFF6EE7B7),
+                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: 0.4,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        const Text(
+                                          'Weekly Targets\n& Podium',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 17,
+                                            height: 1.15,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'Speak daily & win the Gold Trophy!',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.82),
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Speak daily, level up fluency score & win the Gold Trophy!',
-                              style: TextStyle(color: _textSecondary, fontSize: 11),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
                   const SizedBox(height: 16),
 
                   // Active Challenge Card (Luxury Quest Card)
@@ -4267,36 +4315,45 @@ class _HomeScreenState extends State<HomeScreen> {
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
-                                          Row(
-                                            children: [
-                                              Container(
-                                                padding: const EdgeInsets.all(6),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFF6366F1).withValues(alpha: _isDarkMode ? 0.22 : 0.12),
-                                                  borderRadius: BorderRadius.circular(10),
-                                                ),
-                                                child: Icon(
-                                                  Icons.format_list_numbered_rounded,
-                                                  color: _isDarkMode ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
-                                                  size: 16,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    'Top 20 Global Rankings',
-                                                    style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800, fontSize: 14),
+                                          Expanded(
+                                            child: Row(
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets.all(6),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFF6366F1).withValues(alpha: _isDarkMode ? 0.22 : 0.12),
+                                                    borderRadius: BorderRadius.circular(10),
                                                   ),
-                                                  Text(
-                                                    'Ranks #4 \u2013 #${ranks.take(20).length} Active Learners',
-                                                    style: TextStyle(color: _textSecondary, fontSize: 10.5),
+                                                  child: Icon(
+                                                    Icons.format_list_numbered_rounded,
+                                                    color: _isDarkMode ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
+                                                    size: 16,
                                                   ),
-                                                ],
-                                              ),
-                                            ],
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(
+                                                        'Top 20 Global Rankings',
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800, fontSize: 14),
+                                                      ),
+                                                      Text(
+                                                        'Ranks #4 \u2013 #${ranks.take(20).length} Active Learners',
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: TextStyle(color: _textSecondary, fontSize: 10.5),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
+                                          const SizedBox(width: 8),
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                                             decoration: BoxDecoration(
@@ -5530,7 +5587,7 @@ class _HomeScreenState extends State<HomeScreen> {
             showFlag: true,
             countryCode: rank.countryCode,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
 
           // Name, Streak and Status
           Expanded(
@@ -5576,7 +5633,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
                 const SizedBox(height: 3),
-                Row(
+                Wrap(
+                  spacing: 5,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     // Target Language Pill with Official Flag Badge
                     Container(
@@ -5611,22 +5671,28 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 6),
                     Text(
                       '${rank.callsCount} calls',
                       style: TextStyle(color: isCurrentUser ? Colors.white.withOpacity(0.65) : _textSecondary, fontSize: 10),
                     ),
-                    Text(' • ', style: TextStyle(color: isCurrentUser ? Colors.white.withOpacity(0.4) : _textMuted, fontSize: 10)),
-                    const Icon(Icons.local_fire_department_rounded, color: Color(0xFFF97316), size: 12),
-                    Text(
-                      '${rank.streak}d streak',
-                      style: const TextStyle(color: Color(0xFFF97316), fontSize: 10, fontWeight: FontWeight.w700),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('• ', style: TextStyle(color: isCurrentUser ? Colors.white.withOpacity(0.4) : _textMuted, fontSize: 10)),
+                        const Icon(Icons.local_fire_department_rounded, color: Color(0xFFF97316), size: 12),
+                        Text(
+                          '${rank.streak}d streak',
+                          style: const TextStyle(color: Color(0xFFF97316), fontSize: 10, fontWeight: FontWeight.w700),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ],
             ),
           ),
+
+          const SizedBox(width: 8),
 
           // Minutes and Score
           Column(
