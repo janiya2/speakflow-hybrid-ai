@@ -7,7 +7,7 @@ import { useAuth, UserProfile } from "@/lib/auth-context";
 import { Users, ShieldCheck, UserCheck, ShieldAlert, Search, RefreshCw } from "lucide-react";
 
 export default function UsersPage() {
-  const { userProfile: currentUserProfile } = useAuth();
+  const { userProfile: currentUserProfile, isAdmin, loading: authLoading } = useAuth();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -16,6 +16,22 @@ export default function UsersPage() {
   const fetchUsers = async () => {
     setLoading(true);
     try {
+      if (!isAdmin) {
+        const lbSnap = await getDocs(collection(db, "lang_leaderboard"));
+        const publicLearners: UserProfile[] = lbSnap.docs.map((d) => {
+          const data = d.data() as any;
+          return {
+            uid: d.id,
+            email: null,
+            displayName: data.userName || data.displayName || `Learner ${d.id.slice(0, 6)}`,
+            role: "user",
+            createdAt: data.updatedAt || "",
+          };
+        });
+        setUsers(publicLearners);
+        return;
+      }
+
       const snap = await getDocs(collection(db, COLLECTIONS.USERS));
       const loaded: UserProfile[] = snap.docs.map((d) => ({
         uid: d.id,
@@ -30,10 +46,15 @@ export default function UsersPage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     fetchUsers();
-  }, []);
+  }, [authLoading, isAdmin]);
 
   const handleToggleRole = async (targetUser: UserProfile) => {
+    if (!isAdmin) {
+      alert("Read-Only Judge Preview: role updates require Administrator sign-in.");
+      return;
+    }
     if (targetUser.uid === currentUserProfile?.uid) {
       alert("You cannot change your own admin role.");
       return;
@@ -143,7 +164,9 @@ export default function UsersPage() {
                                 </span>
                               )}
                             </div>
-                            <div className="text-slate-400 text-[11px] font-mono">{u.email}</div>
+                            <div className="text-slate-400 text-[11px] font-mono">
+                              {u.email || (isAdmin ? "No email" : "Public Leaderboard Profile (Email Hidden)")}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -173,7 +196,7 @@ export default function UsersPage() {
                       </td>
 
                       <td className="px-5 py-4 text-right">
-                        {!isSelf && (
+                        {isAdmin && !isSelf ? (
                           <button
                             onClick={() => handleToggleRole(u)}
                             disabled={updatingUid === u.uid}
@@ -189,7 +212,9 @@ export default function UsersPage() {
                               ? "Demote to Student"
                               : "Promote to Admin"}
                           </button>
-                        )}
+                        ) : !isAdmin ? (
+                          <span className="text-[11px] text-slate-500">Protected</span>
+                        ) : null}
                       </td>
                     </tr>
                   );

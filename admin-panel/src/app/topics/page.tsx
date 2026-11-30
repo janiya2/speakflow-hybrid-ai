@@ -10,6 +10,7 @@ import {
   addDoc
 } from "firebase/firestore";
 import { db, COLLECTIONS } from "@/lib/firebase";
+import { useAuth } from "@/lib/auth-context";
 import {
   Plus,
   Trash2,
@@ -98,6 +99,7 @@ const DEFAULT_SEEDED_TOPICS: Omit<TopicItem, "id">[] = [
 ];
 
 export default function TopicsPage() {
+  const { isAdmin, loading: authLoading } = useAuth();
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -125,19 +127,29 @@ export default function TopicsPage() {
         id: d.id,
         ...d.data()
       })) as TopicItem[];
-      setTopics(loaded);
+      if (loaded.length === 0 && !isAdmin) {
+        setTopics(DEFAULT_SEEDED_TOPICS.map((t, i) => ({ ...t, id: `preview_${i}` })));
+      } else {
+        setTopics(loaded);
+      }
     } catch (err) {
       console.error("Error loading topics:", err);
+      setTopics(DEFAULT_SEEDED_TOPICS.map((t, i) => ({ ...t, id: `preview_${i}` })));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    if (authLoading) return;
     fetchTopics();
-  }, []);
+  }, [authLoading, isAdmin]);
 
   const handleSeedDefaults = async () => {
+    if (!isAdmin) {
+      alert("Read-Only Judge Preview: seeding Firestore topics requires Administrator sign-in.");
+      return;
+    }
     setSaving(true);
     try {
       for (const t of DEFAULT_SEEDED_TOPICS) {

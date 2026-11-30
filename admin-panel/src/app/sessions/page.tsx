@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { collection, getDocs } from "firebase/firestore";
 import { db, COLLECTIONS } from "@/lib/firebase";
-import { PhoneCall, Clock, AlertTriangle, CheckCircle, Search, BarChart3, MessageSquare } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
+import { PhoneCall, Clock, Search, ShieldCheck, ArrowRight } from "lucide-react";
 
 export interface SessionRecord {
   id: string;
@@ -17,11 +19,17 @@ export interface SessionRecord {
 }
 
 export default function SessionsPage() {
+  const { isAdmin, loading: authLoading } = useAuth();
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!isAdmin) {
+      setLoading(false);
+      return;
+    }
     const fetchSessions = async () => {
       try {
         const snap = await getDocs(collection(db, COLLECTIONS.SESSIONS));
@@ -38,7 +46,7 @@ export default function SessionsPage() {
     };
 
     fetchSessions();
-  }, []);
+  }, [authLoading, isAdmin]);
 
   const filtered = sessions.filter((s) => {
     const q = search.toLowerCase();
@@ -78,6 +86,23 @@ export default function SessionsPage() {
         {loading ? (
           <div className="flex items-center justify-center p-12">
             <div className="w-8 h-8 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : !isAdmin ? (
+          <div className="p-12 text-center text-slate-300 text-xs space-y-3">
+            <ShieldCheck className="w-10 h-10 text-emerald-400 mx-auto" />
+            <div className="text-sm font-bold text-white">Student Call Transcripts Protected by Firestore Rules</div>
+            <p className="text-slate-400 max-w-md mx-auto leading-relaxed">
+              In Judge Read-Only Preview Mode, private student voice session logs and emails are restricted to authenticated Admins and session owners. You can test the live coaching call experience directly in the simulator.
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/simulator"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-colors"
+              >
+                <span>Open Live Call Simulator</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs">

@@ -199,24 +199,35 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <AuthContext.Provider value={{ user, userProfile, loading, isAdmin, isJudgePreview, enterJudgePreview, signOut, refreshProfile }}>
-      <div className="flex-1 flex flex-col min-w-0">
-        {!isPublicRoute && isJudgePreview && !isAdmin && (
-          <div className="bg-amber-500/10 border-b border-amber-500/25 px-4 py-2 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
-            <span>
-              🔍 <strong>Judge Read-Only Preview Mode:</strong> Browsing public CMS, Topics &amp; Leaderboard telemetry. Database writes &amp; secret API keys remain protected by Firestore Admin Rules.
-            </span>
-            <button
-              onClick={signOut}
-              className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-semibold transition-colors"
-            >
-              Exit / Admin Sign In
-            </button>
-          </div>
-        )}
-        {children}
-      </div>
+      {children}
     </AuthContext.Provider>
   );
 };
+
+export function JudgePreviewBanner() {
+  const { isAdmin, isJudgePreview, signOut } = useAuth();
+  const pathname = usePathname();
+
+  const isAuthPage = pathname === "/login";
+  const isStudentApp = pathname.startsWith("/app");
+  const isPublicLegalPage = pathname.startsWith("/privacy") || pathname.startsWith("/terms");
+  const isPublicRoute = isAuthPage || isStudentApp || isPublicLegalPage;
+
+  if (isPublicRoute || !isJudgePreview || isAdmin) return null;
+
+  return (
+    <div className="bg-amber-500/10 border-b border-amber-500/25 px-4 sm:px-6 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2 backdrop-blur-sm">
+      <span>
+        🔍 <strong>Judge Read-Only Preview Mode:</strong> Browsing public CMS, scenarios &amp; leaderboard telemetry. Database writes &amp; secret API keys remain protected by Firestore Admin Rules.
+      </span>
+      <button
+        onClick={signOut}
+        className="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-semibold transition-colors whitespace-nowrap"
+      >
+        Exit / Admin Sign In
+      </button>
+    </div>
+  );
+}
 
 export const useAuth = () => useContext(AuthContext);

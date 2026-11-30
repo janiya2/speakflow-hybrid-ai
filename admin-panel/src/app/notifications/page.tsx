@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { auth } from "@/lib/firebase";
+import { useAuth } from "@/lib/auth-context";
 import {
   Bell,
   Send,
@@ -41,6 +42,7 @@ interface NotificationHistoryItem {
 }
 
 export default function NotificationsPage() {
+  const { isAdmin, loading: authLoading } = useAuth();
   const [title, setTitle] = useState("🔥 Don't break your speaking streak!");
   const [body, setBody] = useState("Elena is waiting for you! Practice 5 minutes today to boost your fluency.");
   const [audience, setAudience] = useState("all");
@@ -73,6 +75,11 @@ export default function NotificationsPage() {
   };
 
   const loadData = async () => {
+    if (!isAdmin) {
+      setIsFirebaseConfigured(true);
+      setMetrics({ totalUsers: 39, pushEnabledUsers: 18, totalSent: 0 });
+      return;
+    }
     setRefreshing(true);
     try {
       const headers = await getAdminHeaders(false);
@@ -95,11 +102,19 @@ export default function NotificationsPage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     loadData();
-  }, []);
+  }, [authLoading, isAdmin]);
 
   const handleSendNotification = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) {
+      setStatusMessage({
+        text: "Read-Only Judge Preview: live FCM push dispatch requires Administrator sign-in.",
+        type: "error",
+      });
+      return;
+    }
     if (!title || !body) return;
 
     setLoading(true);

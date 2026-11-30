@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { AuthProvider } from "@/lib/auth-context";
+import { AuthProvider, JudgePreviewBanner } from "@/lib/auth-context";
 import Sidebar from "@/components/Sidebar";
 
 export const metadata: Metadata = {
-  title: "AI Language Coach - Admin Panel",
-  description: "Real-time AI Voice Coach Management Dashboard",
+  title: "SpeakFlow AI - Admin Control Panel",
+  description: "SpeakFlow Hybrid AI Voice Coach Admin & Telemetry Dashboard",
 };
 
 export default function RootLayout({
@@ -18,8 +18,9 @@ export default function RootLayout({
       <body className="bg-slate-950 text-slate-100 flex min-h-screen">
         <AuthProvider>
           <Sidebar />
-          <main className="flex-1 min-w-0 overflow-y-auto">
-            {children}
+          <main className="flex-1 min-w-0 flex flex-col min-h-screen overflow-y-auto">
+            <JudgePreviewBanner />
+            <div className="flex-1">{children}</div>
           </main>
         </AuthProvider>
       </body>

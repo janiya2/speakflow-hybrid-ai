@@ -113,7 +113,7 @@ export default function LandingCmsPage() {
   const [activeTab, setActiveTab] = useState<"hero" | "media" | "stats" | "features" | "links">("hero");
 
   useEffect(() => {
-    if (authLoading || !isAdmin) return;
+    if (authLoading) return;
     async function loadLandingSettings() {
       try {
         setLoading(true);
@@ -130,7 +130,7 @@ export default function LandingCmsPage() {
       }
     }
     loadLandingSettings();
-  }, [authLoading, isAdmin]);
+  }, [authLoading]);
 
   const handleSave = async () => {
     if (!isAdmin) {
@@ -156,6 +156,10 @@ export default function LandingCmsPage() {
   };
 
   const handleResetDefaults = () => {
+    if (!isAdmin) {
+      setErrorMsg("Read-Only Judge Preview: resetting CMS values requires Administrator sign-in.");
+      return;
+    }
     if (confirm("Reset all landing page settings to default hackathon values?")) {
       setConfig(DEFAULT_CONFIG);
     }
@@ -174,7 +178,7 @@ export default function LandingCmsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="p-6 md:p-8 space-y-6 max-w-7xl mx-auto pb-16">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur">
         <div>

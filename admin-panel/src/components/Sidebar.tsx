@@ -90,7 +90,7 @@ const NAV_ITEMS = [
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const { userProfile, signOut } = useAuth();
+  const { userProfile, isAdmin, isJudgePreview, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Don't render sidebar on login page, student mobile app, or public legal pages
@@ -113,7 +113,7 @@ export default function Sidebar() {
           </div>
           <div>
             <h1 className="font-bold text-lg text-white tracking-tight flex items-center gap-1.5">
-              LangCoach <span className="text-xs bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 px-1.5 py-0.5 rounded font-mono">AI</span>
+              SpeakFlow <span className="text-xs bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 px-1.5 py-0.5 rounded font-mono">AI</span>
             </h1>
             <p className="text-xs text-slate-400">Admin Control Panel</p>
           </div>
@@ -158,18 +158,24 @@ export default function Sidebar() {
         <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-800/40 border border-slate-800 mb-3">
           <div className="flex items-center gap-2.5 overflow-hidden">
             <div className="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-xs uppercase border border-indigo-500/30 flex-shrink-0">
-              {userProfile?.displayName?.charAt(0) || userProfile?.email?.charAt(0) || "A"}
+              {!isAdmin && isJudgePreview ? "J" : userProfile?.displayName?.charAt(0) || userProfile?.email?.charAt(0) || "A"}
             </div>
             <div className="truncate text-left">
               <div className="text-xs font-medium text-white truncate flex items-center gap-1">
-                {userProfile?.displayName || "Admin User"}
+                {!isAdmin && isJudgePreview ? "Hackathon Judge" : userProfile?.displayName || "Admin User"}
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
               </div>
-              <div className="text-[11px] text-slate-400 truncate">{userProfile?.email}</div>
+              <div className="text-[11px] text-slate-400 truncate">
+                {!isAdmin && isJudgePreview ? "Read-Only Preview" : userProfile?.email || "Authenticated"}
+              </div>
             </div>
           </div>
-          <span className="text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.5 rounded font-semibold uppercase">
-            ADMIN
+          <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold uppercase border ${
+            !isAdmin && isJudgePreview
+              ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/30"
+              : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
+          }`}>
+            {!isAdmin && isJudgePreview ? "JUDGE" : "ADMIN"}
           </span>
         </div>
 
@@ -178,7 +184,7 @@ export default function Sidebar() {
           className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 rounded-lg transition-colors"
         >
           <LogOut className="w-4 h-4" />
-          <span>Sign Out</span>
+          <span>{!isAdmin && isJudgePreview ? "Exit Judge Preview" : "Sign Out"}</span>
         </button>
       </div>
     </div>

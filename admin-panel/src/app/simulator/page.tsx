@@ -33,11 +33,11 @@ interface TopicOption {
 }
 
 export default function SimulatorPage() {
-  const { userProfile } = useAuth();
+  const { userProfile, isAdmin, loading: authLoading } = useAuth();
   const [topics, setTopics] = useState<TopicOption[]>([]);
   const [selectedTopic, setSelectedTopic] = useState<TopicOption | null>(null);
   const [geminiApiKey, setGeminiApiKey] = useState<string>("");
-  const [selectedModel, setSelectedModel] = useState("gemini-2.0-flash");
+  const [selectedModel, setSelectedModel] = useState("gemini-3.5-flash");
   const [loading, setLoading] = useState(true);
 
   // Call States
@@ -70,33 +70,67 @@ export default function SimulatorPage() {
   const silenceTimerRef = useRef<any>(null);
 
   useEffect(() => {
+    if (authLoading) return;
     const init = async () => {
+      const fallbackTopics: TopicOption[] = [
+        {
+          id: "sim_interview",
+          title: "Job Interview: Tell Me About Yourself",
+          language: "English",
+          level: "Intermediate",
+          icon: "💼",
+          scenario: "You are an interviewer at a global tech company conducting a friendly interview.",
+          starterPrompt: "Hello! Welcome to our interview today. Could you tell me a little bit about yourself?",
+        },
+        {
+          id: "sim_shibuya",
+          title: "Ordering Coffee at a Shibuya Cafe",
+          language: "Japanese",
+          level: "Beginner",
+          icon: "☕",
+          scenario: "You are a friendly barista at a Tokyo coffee shop.",
+          starterPrompt: "いらっしゃいませ！何にしますか？ (Irasshaimase! Nani ni shimasu ka?)",
+        },
+        {
+          id: "sim_seoul",
+          title: "Ordering Food at a Seoul Restaurant",
+          language: "Korean",
+          level: "Beginner",
+          icon: "🥩",
+          scenario: "You are a warm Korean restaurant host.",
+          starterPrompt: "어서오세요! 몇 분이세요? (Eoseo oseyo! Myeot bun-iseyo?)",
+        },
+      ];
+
       try {
-        // Load topics
         const topicsSnap = await getDocs(collection(db, COLLECTIONS.TOPICS));
         const loaded: TopicOption[] = topicsSnap.docs.map((d) => ({
           id: d.id,
           ...d.data()
         })) as TopicOption[];
-        setTopics(loaded);
-        if (loaded.length > 0) setSelectedTopic(loaded[0]);
+        const resolved = loaded.length > 0 ? loaded : fallbackTopics;
+        setTopics(resolved);
+        if (resolved.length > 0) setSelectedTopic(resolved[0]);
 
-        // Load Gemini config
-        const aiDoc = await getDoc(doc(db, COLLECTIONS.SETTINGS, "ai_config"));
-        if (aiDoc.exists()) {
-          const data = aiDoc.data();
-          if (data.geminiApiKey) setGeminiApiKey(data.geminiApiKey);
-          if (data.selectedModel) setSelectedModel(data.selectedModel);
-          if (data.drillModeEnabled !== undefined) setDrillModeEnabled(data.drillModeEnabled);
+        if (isAdmin) {
+          const aiDoc = await getDoc(doc(db, COLLECTIONS.SETTINGS, "ai_config"));
+          if (aiDoc.exists()) {
+            const data = aiDoc.data();
+            if (data.geminiApiKey) setGeminiApiKey(data.geminiApiKey);
+            if (data.selectedModel) setSelectedModel(data.selectedModel);
+            if (data.drillModeEnabled !== undefined) setDrillModeEnabled(data.drillModeEnabled);
+          }
         }
       } catch (err) {
         console.error("Init error:", err);
+        setTopics(fallbackTopics);
+        setSelectedTopic(fallbackTopics[0]);
       } finally {
         setLoading(false);
       }
     };
     init();
-  }, []);
+  }, [authLoading, isAdmin]);
 
   // Timer
   useEffect(() => {
