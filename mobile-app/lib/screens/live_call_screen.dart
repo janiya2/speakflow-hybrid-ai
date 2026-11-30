@@ -349,8 +349,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       _userSpeech = '';
     });
     if (!_isMuted && !_callEnded && !_isProcessing) {
-      // Delay microphone restart by 650ms so acoustic room reverberation/speaker ring-out fully dies down
-      _scheduleListeningRestart(delayMs: 650);
+      // Delay microphone restart by 450ms so acoustic speaker tail dies down cleanly without feeling sluggish
+      _scheduleListeningRestart(delayMs: 450);
       _resetProactiveNudgeTimer();
     }
   }
@@ -372,22 +372,22 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
   int _naturalPauseDelayMs(String text, {required bool isFinalResult}) {
     final trimmed = text.trim();
-    if (trimmed.isEmpty) return 2200;
+    if (trimmed.isEmpty) return 1100;
     final normalized = _normalizeForSpeechCompare(trimmed);
     final words = normalized
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .toList();
-    if (words.isEmpty) return 2200;
+    if (words.isEmpty) return 1100;
     final hasNonSpacedScript = RegExp(r'[\u3040-\u30ff\u4e00-\u9fff\u0e00-\u0e7f]').hasMatch(normalized);
-    if (hasNonSpacedScript && normalized.length >= 10) {
-      return isFinalResult ? 1900 : 2300;
+    if (hasNonSpacedScript && normalized.length >= 8) {
+      return isFinalResult ? 850 : 1450;
     }
     final endsIncomplete = _trailingThinkingWords.contains(words.last);
-    if (endsIncomplete || words.length <= 3) {
-      return 3200; // Wait generously (3.2s) when learner pauses mid-thought ("I like...")
+    if (endsIncomplete || words.length <= 2) {
+      return isFinalResult ? 1350 : 1950;
     }
-    return isFinalResult ? 2000 : 2400;
+    return isFinalResult ? 850 : 1450;
   }
 
   void _scheduleUtteranceSubmission(String text, {required bool isFinalResult}) {
@@ -1217,9 +1217,9 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
     try {
       final url = _getTtsApiUrl(textToPlay, language);
-      debugPrint('Fetching Edge Neural TTS (4.5s budget): $url');
-      // 4.5s HTTP timeout accommodates cold Vercel Edge Neural TTS synthesis for Sinhala & Tamil while preventing mobile TCP hangs
-      final resp = await http.get(Uri.parse(url)).timeout(const Duration(milliseconds: 4500));
+      debugPrint('Fetching Edge Neural TTS (3.2s budget): $url');
+      // 3.2s HTTP timeout covers Sinhala/Tamil neural synthesis while keeping response snappy
+      final resp = await http.get(Uri.parse(url)).timeout(const Duration(milliseconds: 3200));
       if (!mounted || _callEnded || genId != _speechGenId) return false;
       if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) {
         return false;
@@ -1252,7 +1252,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
       );
 
       final bool actuallyStarted = await startCompleter.future
-          .timeout(const Duration(milliseconds: 1800), onTimeout: () => false);
+          .timeout(const Duration(milliseconds: 1200), onTimeout: () => false);
       if (!actuallyStarted || !mounted || _callEnded || genId != _speechGenId) {
         await _cloudAudioPlayer?.stop();
         _isUsingCloudAudio = false;

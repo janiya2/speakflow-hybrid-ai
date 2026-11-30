@@ -9,6 +9,7 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -65,6 +66,9 @@ class MainActivity : FlutterActivity() {
                                             generationConfig = generationConfig {
                                                 temperature = 0.7f
                                                 maxOutputTokens = 700
+                                                thinkingConfig = thinkingConfig {
+                                                    thinkingBudget = 0
+                                                }
                                                 if (expectJson) {
                                                     responseMimeType = "application/json"
                                                 }

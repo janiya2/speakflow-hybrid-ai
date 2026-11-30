@@ -315,7 +315,12 @@ Reply ONLY with valid JSON:
                 generationConfig: {
                   temperature: 0.7,
                   maxOutputTokens: 750,
-                  ...(isGemma ? {} : { responseMimeType: "application/json" }),
+                  ...(isGemma
+                    ? {}
+                    : {
+                        responseMimeType: "application/json",
+                        thinkingConfig: { thinkingBudget: 0 },
+                      }),
                 },
               }),
             }

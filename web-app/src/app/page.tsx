@@ -4143,12 +4143,12 @@ export default function StudentWebApp() {
               "his", "her", "our", "their", "this", "these", "those", "very", "really",
             ]);
             const hasNonSpacedScript = /[\u3040-\u30ff\u4e00-\u9fff\u0e00-\u0e7f]/.test(phraseToSubmit);
-            const debounceMs =
-              ((wordsForPause.length <= 3 && !(hasNonSpacedScript && phraseToSubmit.trim().length >= 10)) || trailingConnectors.has(lastWord))
-                ? 3200
-                : hasFinalPhrase
-                ? 2000
-                : 2400;
+            const isShortOrIncomplete =
+              (wordsForPause.length <= 2 && !(hasNonSpacedScript && phraseToSubmit.trim().length >= 8)) ||
+              trailingConnectors.has(lastWord);
+            const debounceMs = isShortOrIncomplete
+              ? (hasFinalPhrase ? 1350 : 1950)
+              : (hasFinalPhrase ? 850 : 1450);
             speechDebounceTimerRef.current = setTimeout(() => {
               if (
                 isListeningIntentRef.current &&

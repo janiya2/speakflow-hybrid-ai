@@ -1525,7 +1525,7 @@ export default function LandingPage({
           {/* App Store & Google Play Badges + Quick Practice Action (Side by side like Image 1) */}
           <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
             <a
-              href={config?.apkDownloadUrl || "https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.8/speakflow-ai-v1.0.8.apk"}
+              href={config?.apkDownloadUrl || "https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.9/speakflow-ai-v1.0.9.apk"}
               target="_blank"
               rel="noopener noreferrer"
               className="hover:scale-105 active:scale-95 transition-transform"
@@ -2820,7 +2820,7 @@ export default function LandingPage({
                       </a>
 
                       <a
-                        href={config?.apkDownloadUrl || "https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.8/speakflow-ai-v1.0.8.apk"}
+                        href={config?.apkDownloadUrl || "https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.9/speakflow-ai-v1.0.9.apk"}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="transition-transform duration-200 hover:scale-105 drop-shadow-xs shrink-0"
@@ -2964,7 +2964,7 @@ export default function LandingPage({
               </a>
 
               <a
-                href={config?.apkDownloadUrl || "https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.8/speakflow-ai-v1.0.8.apk"}
+                href={config?.apkDownloadUrl || "https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.9/speakflow-ai-v1.0.9.apk"}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="transition-transform duration-200 hover:scale-105 drop-shadow-md shrink-0"

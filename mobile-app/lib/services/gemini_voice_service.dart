@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_ai/firebase_ai.dart';
+// ignore: implementation_imports
+import 'package:firebase_ai/src/api.dart' show ThinkingConfig;
 import '../models/coach_persona.dart';
 import 'web_speech_bridge.dart' as web_speech;
 import 'language_pack_20.dart';
@@ -426,6 +428,7 @@ TASK:
           generationConfig: GenerationConfig(
             temperature: 0.85,
             maxOutputTokens: 260,
+            thinkingConfig: ThinkingConfig(thinkingBudget: 0),
           ),
         );
         final aiResponse = await aiModel.generateContent([Content.text(prompt)])
@@ -614,7 +617,7 @@ Reply ONLY with valid JSON:
         mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
         modelOption: 'PREVIEW',
         expectJson: true,
-        timeout: const Duration(milliseconds: 7000),
+        timeout: const Duration(milliseconds: 4500),
       );
       if (nativeRes != null) {
         try {
@@ -663,11 +666,12 @@ Reply ONLY with valid JSON:
           generationConfig: GenerationConfig(
             responseMimeType: 'application/json',
             temperature: 0.7,
-            maxOutputTokens: 800,
+            maxOutputTokens: 700,
+            thinkingConfig: ThinkingConfig(thinkingBudget: 0),
           ),
         );
         final aiResponse = await aiModel.generateContent([Content.text(prompt)])
-            .timeout(const Duration(milliseconds: 10000));
+            .timeout(const Duration(milliseconds: 4500));
         final text = aiResponse.text?.trim();
         if (text != null && text.isNotEmpty) {
           final parsed = _extractJsonObject(text);
@@ -746,7 +750,7 @@ Reply ONLY with valid JSON:
                     }
                   }),
                 )
-                .timeout(const Duration(milliseconds: 6500));
+                .timeout(const Duration(milliseconds: 4500));
 
             debugPrint('Gemini [$modelName] Status: ${response.statusCode}');
 
