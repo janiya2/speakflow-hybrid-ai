@@ -28,6 +28,10 @@ class NotificationService {
 
   Future<void> initialize() async {
     if (_isInitialized) return;
+    if (kIsWeb) {
+      _isInitialized = true;
+      return;
+    }
 
     try {
       // 1. Set background messaging handler

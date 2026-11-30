@@ -17,7 +17,9 @@ void main() async {
     );
     if (kIsWeb) {
       try {
-        await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
+        await FirebaseAuth.instance
+            .setPersistence(Persistence.LOCAL)
+            .timeout(const Duration(seconds: 2));
       } catch (authErr) {
         debugPrint('Auth persistence notice: $authErr');
       }
