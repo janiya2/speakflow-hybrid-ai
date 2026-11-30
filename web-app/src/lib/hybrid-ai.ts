@@ -763,6 +763,29 @@ function applyHybridQualityAndScenarioGuard(
     };
   }
 
+  if (result.hasCorrection) {
+    const resolvedTarget = (result.targetPhrase || result.correction || "").trim();
+    const resolvedCorr = (result.correction || resolvedTarget).trim();
+    let spoken = (result.spokenReply || "").trim();
+    const needle = resolvedTarget.slice(0, 10).toLowerCase();
+    if (
+      resolvedTarget &&
+      (!spoken ||
+        (!spoken.toLowerCase().includes(resolvedTarget.toLowerCase()) &&
+          (!needle || !spoken.toLowerCase().includes(needle))))
+    ) {
+      spoken = bundle.correctionPromptTemplate(resolvedTarget);
+    }
+    return {
+      ...result,
+      original: (result.original || spokenText).trim(),
+      correction: resolvedCorr,
+      targetPhrase: resolvedTarget,
+      spokenReply: spoken,
+      nextQuestion: result.nextQuestion?.trim() || scenarioNextQ,
+    };
+  }
+
   if (!result.nextQuestion || !result.nextQuestion.trim()) {
     return {
       ...result,
@@ -845,9 +868,10 @@ Recent: ${historyContext || "Start"}
 Learner said: "${spokenText}"
 Rules:
 - Stay 100% inside the topic & react directly to what the learner said ("${spokenText}").
+- STRICT GRAMMAR EVALUATION: Inspect every word carefully for tense, subject-verb agreement, prepositions, particles, gender, missing verbs, or unnatural phrasing. NEVER praise wrong grammar! Whenever ANY error exists, set hasCorrection=true with correction, 1-sentence explanation, concise targetPhrase, and speak the correction in spokenReply.
 - ${isEnglish
-    ? 'If there is any grammar/phrasing mistake, set hasCorrection=true with correction, 1-line explanation, and short targetPhrase.'
-    : `Reply 100% in pure native ${language} script (NEVER mix English or foreign scripts like Bengali into Tamil). If the learner spoke English, set hasCorrection=true with ${language} translation; if they made a grammar mistake in ${language}, set hasCorrection=true with ${language} correction and brief ${language} explanation.`}
+    ? 'Keep natural spoken English.'
+    : `Reply 100% in pure native ${language} script (NEVER mix English or foreign scripts like Bengali into Tamil). If the learner spoke English, set hasCorrection=true with ${language} translation; if they made any grammar mistake in ${language}, set hasCorrection=true with ${language} correction and brief ${language} explanation.`}
 - Keep spokenReply + nextQuestion conversational and under 24 words total in ${language}.
 JSON only: {"hasCorrection":boolean,"original":string,"correction":string,"explanation":string,"targetPhrase":string,"spokenReply":string,"nextQuestion":string}`;
 

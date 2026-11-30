@@ -774,178 +774,225 @@ export function buildVariedOpeningQuestion(
  * Comprehensive On-Device Grammar & Politeness Detector across Languages
  * Catches real everyday student errors even in 100% Offline Mode!
  */
+interface GrammarPatternRule {
+  test: RegExp;
+  original: string;
+  correction: string;
+  explanation: string;
+  targetPhrase?: string;
+}
+
+function matchGrammarRules(text: string, rules: GrammarPatternRule[]): GrammarRuleMatch | null {
+  for (const r of rules) {
+    if (r.test.test(text)) {
+      return {
+        hasCorrection: true,
+        original: r.original,
+        correction: r.correction,
+        explanation: r.explanation,
+        targetPhrase: r.targetPhrase || r.correction,
+      };
+    }
+  }
+  return null;
+}
+
+const INCOMPLETE_TRAILING_WORDS: Record<string, Set<string>> = {
+  en: new Set([
+    "like", "to", "the", "a", "an", "is", "are", "was", "were", "am", "be",
+    "want", "need", "have", "has", "had", "can", "could", "would", "should",
+    "will", "shall", "may", "might", "because", "but", "and", "or", "so", "if",
+    "when", "that", "which", "who", "what", "where", "how", "for", "of", "in",
+    "on", "at", "with", "from", "by", "as", "into", "about", "my", "your",
+    "his", "her", "our", "their", "this", "these", "those", "very", "really",
+    "think", "say", "then", "while",
+  ]),
+  si: new Set(["සහ", "නමුත්", "නිසා", "මම", "මගේ", "ඔයා", "එතකොට", "ඒක", "ගැන", "වගේ", "කියලා", "හින්දා", "එක්ක"]),
+  ta: new Set(["மற்றும்", "ஆனால்", "ஏனென்றால்", "நான்", "என்", "அந்த", "இந்த", "பற்றி", "கூட", "அப்போது"]),
+  hi: new Set(["और", "लेकिन", "क्योंकि", "मैं", "मेरा", "मेरी", "वह", "यह", "कि", "तो", "से", "में", "पर", "को", "के"]),
+  fr: new Set(["et", "mais", "parce", "que", "je", "un", "une", "le", "la", "les", "de", "du", "des", "à", "avec", "pour", "dans", "mon", "ma"]),
+  es: new Set(["y", "pero", "porque", "yo", "el", "la", "los", "las", "un", "una", "de", "del", "en", "con", "para", "que", "mi", "cuando"]),
+  de: new Set(["und", "aber", "weil", "ich", "der", "die", "das", "ein", "eine", "mit", "für", "in", "zu", "von", "dass", "wenn"]),
+  it: new Set(["e", "ma", "perché", "io", "il", "la", "lo", "un", "una", "di", "con", "per", "in", "che", "quando"]),
+  pt: new Set(["e", "mas", "porque", "eu", "o", "a", "um", "uma", "de", "do", "da", "em", "com", "para", "que", "quando"]),
+  nl: new Set(["en", "maar", "omdat", "ik", "de", "het", "een", "van", "met", "voor", "in", "dat", "als"]),
+  sv: new Set(["och", "men", "eftersom", "jag", "en", "ett", "den", "det", "med", "för", "i", "att", "när"]),
+  tr: new Set(["ve", "ama", "çünkü", "ben", "bir", "bu", "ile", "için", "gibi", "eğer"]),
+  id: new Set(["dan", "tapi", "tetapi", "karena", "saya", "aku", "yang", "di", "ke", "dari", "untuk", "dengan"]),
+  vi: new Set(["và", "nhưng", "vì", "tôi", "là", "của", "ở", "cho", "với", "nếu", "khi"]),
+  ar: new Set(["و", "لكن", "لأن", "أنا", "في", "من", "إلى", "على", "عن", "مع", "أن"]),
+  ru: new Set(["и", "но", "потому", "что", "я", "в", "на", "с", "для", "как", "если", "когда"]),
+};
+
+const CJK_TRAILING_PARTICLE_RX = /(は|が|を|に|で|と|も|から|けど|ので|은|는|이|가|을|를|에서|고|면|的|了|和|因为|但是|ว่า|และ|แต่|เพราะ)$/;
+
+export function endsWithIncompleteConnector(text: string, language: string): boolean {
+  const bundle = resolveLanguageBundle(language);
+  const trimmed = text.trim().toLowerCase();
+  if (!trimmed) return false;
+  if (CJK_TRAILING_PARTICLE_RX.test(trimmed)) return true;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return false;
+  const pool = INCOMPLETE_TRAILING_WORDS[bundle.code] || INCOMPLETE_TRAILING_WORDS.en;
+  return pool.has(words[words.length - 1]);
+}
+
 export function detectOfflineGrammarMistake(spokenText: string, language: string): GrammarRuleMatch {
   const bundle = resolveLanguageBundle(language);
-  const lower = spokenText.toLowerCase().trim();
+  const trimmed = spokenText.trim();
+  const lower = trimmed.toLowerCase();
+  if (!trimmed) {
+    return { hasCorrection: false, original: "", correction: "", explanation: "", targetPhrase: "" };
+  }
 
   if (bundle.code === "en") {
-    const enRules: Array<{ test: RegExp; original: string; correction: string; explanation: string }> = [
-      { test: /\bi am agree\b/, original: "I am agree", correction: "I agree", explanation: "'Agree' is a verb, so never use 'am' before it." },
-      { test: /\b(he|she|it)\s+don'?t\b/, original: "he/she don't", correction: "he/she doesn't", explanation: "Use 'doesn't' with singular third-person subjects (he, she, it)." },
-      { test: /\b(he|she|it)\s+have\b/, original: "he/she have", correction: "he/she has", explanation: "Use 'has' instead of 'have' with he, she, or it." },
-      { test: /\bdidn'?t\s+(went|came|saw|ate|did|bought|got)\b/, original: "didn't + past verb", correction: "didn't go / come / see", explanation: "After 'didn't', always use the base verb form (e.g., 'didn't go')." },
-      { test: /\bmore\s+(better|faster|easier|cheaper|bigger)\b/, original: "more better", correction: "much better", explanation: "Avoid double comparatives; say 'much better' instead of 'more better'." },
-      { test: /\byesterday\s+i\s+go\b|\bi\s+go\b.*\byesterday\b/, original: "go ... yesterday", correction: "went yesterday", explanation: "Use the past tense verb 'went' when talking about yesterday." },
-      { test: /\bi\s+am\s+(live|work|like|want|know)\b/, original: "I am + base verb", correction: "I live / work / like", explanation: "For habits and states, use simple present 'I live' rather than 'I am live'." },
-      { test: /\bwant\s+(order|eat|go|buy|ask|speak)\b/, original: "want + verb", correction: "want to order / go", explanation: "Always place 'to' between 'want' and another verb." },
+    const enRules: GrammarPatternRule[] = [
+      { test: /\bi am agree\b|\b(he|she|it|we|they|you)\s+(is|are)\s+(agree|understand|know|live|work)\b/, original: "am/is/are + verb", correction: "I agree / I live", explanation: "Action/state verbs like 'agree' or 'live' don't take 'am/is/are' before them in simple present.", targetPhrase: "I agree with you" },
+      { test: /\b(he|she|it)\s+don'?t\b/, original: "he/she don't", correction: "he/she doesn't", explanation: "Use 'doesn't' with singular third-person subjects (he, she, it).", targetPhrase: "he doesn't know" },
+      { test: /\b(he|she|it)\s+have\b/, original: "he/she have", correction: "he/she has", explanation: "Use 'has' instead of 'have' with he, she, or it.", targetPhrase: "she has one" },
+      { test: /\b(he|she|it)\s+(go|like|want|need|work|live|make|say|think|know)\b/, original: "he/she + base verb", correction: "he/she goes / likes", explanation: "Add '-s' or '-es' to verbs after he, she, or it in simple present.", targetPhrase: "he likes it" },
+      { test: /\b(they|we|you)\s+(is|was|has)\b|\bi\s+(is|are|has)\b/, original: "subject-verb mismatch", correction: "I am / you were / they are", explanation: "Match the verb to the subject: 'I am/have', 'you/we/they are/were/have'.", targetPhrase: "they are ready" },
+      { test: /\bthere\s+is\s+(many|several|two|three|four|five|a lot of)\b/, original: "there is + plural", correction: "there are many ...", explanation: "Use 'there are' before plural nouns or 'many'.", targetPhrase: "there are many" },
+      { test: /\bdidn'?t\s+(went|came|saw|ate|did|bought|got|made|took|had)\b/, original: "didn't + past verb", correction: "didn't go / come / see", explanation: "After 'didn't', always use the base verb form (e.g., 'didn't go').", targetPhrase: "I didn't go" },
+      { test: /\bdoesn'?t\s+(goes|likes|wants|needs|works|has|does)\b/, original: "doesn't + verb-s", correction: "doesn't go / like", explanation: "After 'doesn't', drop '-s' and use the base verb.", targetPhrase: "it doesn't work" },
+      { test: /\b(can|could|will|would|should|must|might)\s+to\s+[a-z]+\b/, original: "modal + to + verb", correction: "can / should + base verb", explanation: "Never put 'to' directly after modal verbs like 'can', 'should', or 'must'.", targetPhrase: "I can do it" },
+      { test: /\bmore\s+(better|faster|easier|cheaper|bigger|good|bad)\b/, original: "more better", correction: "much better", explanation: "Avoid 'more' before short comparatives; say 'much better' instead of 'more better'.", targetPhrase: "That is much better" },
+      { test: /\b(yesterday|last\s+(?:week|night|month|year))\b.*\b(i|we|he|she|they)\s+(go|come|see|eat|buy|take|get|make|have|do)\b|\b(i|we|he|she|they)\s+(go|come|see|eat|buy|take|get)\b.*\byesterday\b/, original: "present verb with yesterday", correction: "went / came / saw yesterday", explanation: "Use past tense ('went', 'saw', 'ate', 'did') for finished past time like yesterday.", targetPhrase: "Yesterday I went there" },
+      { test: /\bwant\s+(order|eat|go|buy|ask|speak|see|meet|visit)\b/, original: "want + verb", correction: "want to order / go", explanation: "Always place 'to' between 'want' and another verb.", targetPhrase: "I want to go" },
       { test: /\bdiscuss\s+about\b/, original: "discuss about", correction: "discuss", explanation: "'Discuss' already includes 'about', so say 'discuss the topic'." },
       { test: /\bsince\s+\d+\s+(years|months|days|hours)\b/, original: "since X years", correction: "for X years", explanation: "Use 'for' for durations of time, and 'since' for a specific starting point." },
       { test: /\bmarried\s+with\b/, original: "married with", correction: "married to", explanation: "In English, we say 'married to someone', not 'married with'." },
       { test: /\blisten\s+music\b/, original: "listen music", correction: "listen to music", explanation: "The verb 'listen' requires the preposition 'to' before an object." },
       { test: /\bdepend\s+of\b/, original: "depend of", correction: "depend on", explanation: "Always use 'depend on', never 'depend of'." },
-      { test: /\bexplain\s+me\b/, original: "explain me", correction: "explain to me", explanation: "Say 'explain to me' instead of 'explain me'." },
-      { test: /\binformations\b|\badvices\b|\bfurnitures\b/, original: "informations / advices", correction: "information / advice", explanation: "These are uncountable nouns in English and do not take a plural 's'." },
-      { test: /\bmuch\s+peoples?\b|\bmany\s+persons\b/, original: "much people / many persons", correction: "many people", explanation: "'People' is plural and pairs with 'many', not 'much'." },
-      { test: /\bme\s+want\b/, original: "me want", correction: "I would like", explanation: "Use subject pronoun 'I' (not 'me') as the subject of a sentence." },
-      { test: /\bi\s+(like|want|need)\s+to\s+that\b/, original: "I want/like to that", correction: "I would like to do that", explanation: "Add an action verb like 'do' after 'to', or drop 'to' and say 'I want that'." },
+      { test: /\bexplain\s+(me|us|him|her)\b/, original: "explain me", correction: "explain it to me", explanation: "Say 'explain it to me' instead of 'explain me'." },
+      { test: /\b(informations|advices|furnitures|luggages|baggages|equipments)\b/, original: "uncountable plural (-s)", correction: "information / advice / luggage", explanation: "These nouns are uncountable in English and do not take a plural 's'." },
+      { test: /\bmuch\s+peoples?\b|\bmany\s+persons\b|\bmany\s+(money|water|time)\b|\bmuch\s+(books|friends|cars)\b/, original: "much/many mismatch", correction: "many people / much time", explanation: "Use 'many' with countable plurals and 'much' with uncountables." },
+      { test: /\bme\s+(want|like|go|think|have)\b/, original: "me + verb", correction: "I would like / I think", explanation: "Use subject pronoun 'I' (not 'me') as the subject of a sentence." },
+      { test: /\bi\s+(like|want|need)\s+to\s+(that|this|it)\b/, original: trimmed, correction: "I would like to do that", explanation: "Add an action verb like 'do' after 'to', or drop 'to' and say 'I want that'." },
       { test: /\bmy\s+name\s+(?!is\b|was\b)[a-z]+\b/i, original: "my name [Name]", correction: "my name is ...", explanation: "Include the linking verb 'is' after 'my name'." },
-      { test: /\bwhat\s+you\s+(want|do|doing|say|mean|like|need)\b/, original: "what you ...", correction: "what do you ... / what are you ...", explanation: "Questions in English need an auxiliary verb ('do' or 'are') after 'what'." },
+      { test: /\bwhat\s+you\s+(want|do|doing|say|mean|like|need|think)\b/, original: "what you ...", correction: "what do you ... / what are you ...", explanation: "Questions in English need an auxiliary verb ('do' or 'are') after 'what'." },
       { test: /\bhow\s+much\s+it\s+cost\b/, original: "how much it cost", correction: "how much does it cost", explanation: "Use 'does' in questions with 'it': 'How much does it cost?'." },
       { test: /\bi\s+(am\s+)?have\s+\d+\s+years?\b/, original: "I have ... years", correction: "I am ... years old", explanation: "In English, use 'am' + 'years old' for age, never 'have'." },
-      { test: /\bi\s+no\s+(understand|know|like|want|have)\b/, original: "I no understand/know", correction: "I don't understand / don't know", explanation: "Use 'don't' before verbs in negative English sentences." },
+      { test: /\bi\s+no\s+(understand|know|like|want|have|think|go)\b/, original: "I no + verb", correction: "I don't understand / don't like", explanation: "Use 'don't' before verbs in negative English sentences." },
       { test: /\b(i|we|they)\s+going\s+to\b/, original: "I/we going to", correction: "I am / we are going to", explanation: "Pair '-ing' verbs with 'am' or 'are' (e.g., 'I am going to')." },
       { test: /\bwhat\s+(do|does|did)\s+(you|he|she|they|we)\s+[a-z]+ing\b/, original: "what do you ...-ing", correction: "what are you ...-ing?", explanation: "Form continuous questions with 'are' + '-ing' ('What are you asking about?'), not 'do'." },
-      { test: /\bgo(ing)?\s+to\s+the\s+(school|bed|work|college|university)\b/, original: "go to the school/work", correction: "go to school / go to work", explanation: "In everyday English, drop 'the' before 'school', 'work', or 'bed' when talking about regular attendance." },
+      { test: /\bgo(ing)?\s+to\s+the\s+(school|bed|work|college|university)\b/, original: "go to the school/work", correction: "go to school / go to work", explanation: "Drop 'the' before 'school', 'work', or 'bed' for regular attendance." },
+      { test: /\ba\s+(apple|orange|umbrella|egg|hour|elephant|example|idea|answer)\b/, original: "a + vowel sound", correction: "an apple / an idea / an hour", explanation: "Use 'an' instead of 'a' before words starting with a vowel sound." },
+      { test: /\b(two|three|four|five|many)\s+(child|person|man|woman|foot|tooth)\b/, original: "irregular plural mismatch", correction: "two children / many people", explanation: "Remember irregular English plurals like 'children', 'people', 'men', and 'women'." },
       { test: /\b(near|close)\s+with\s+(my|the|his|her|their|our|a)\b/, original: "near with ...", correction: "near ... / close to ...", explanation: "Use 'near' directly without 'with', or say 'close to'." },
-      { test: /\bwhat\s+do\s+you\s+think\s+about\s+what\s+(are\s+)?you\b/, original: "what do you think about what are you...", correction: "Could you clarify what you are asking?", explanation: "Keep one clear question clause per sentence instead of nesting 'what... what...'." },
-      { test: /^(what|why|how|where|who|when)\??$/, original: spokenText.trim(), correction: "Could you explain what you mean?", explanation: "Expand single-word question prompts into a polite full sentence for natural conversation." },
+      { test: /^(what|why|how|where|who|when)\??$/, original: trimmed, correction: "Could you explain what you mean?", explanation: "Expand single-word question prompts into a polite full sentence for natural conversation." },
     ];
-    for (const r of enRules) {
-      if (r.test.test(lower)) {
-        return { hasCorrection: true, original: r.original, correction: r.correction, explanation: r.explanation, targetPhrase: r.correction };
-      }
-    }
-  } else if (bundle.code === "fr") {
-    const frRules: Array<{ test: RegExp; original: string; correction: string; explanation: string }> = [
-      { test: /\bje\s+veux\s+(un|une|du|de|le|la)\b/, original: "je veux ...", correction: "je voudrais ...", explanation: "En français poli, on dit 'Je voudrais...' plutôt que 'Je veux...' pour commander." },
+    return matchGrammarRules(lower, enRules) || { hasCorrection: false, original: "", correction: "", explanation: "", targetPhrase: "" };
+  }
+
+  const nonEnRules: Record<string, GrammarPatternRule[]> = {
+    fr: [
+      { test: /\bje\s+veux\s+(un|une|du|de|le|la)\b/, original: "je veux ...", correction: "je voudrais ...", explanation: "En français poli, on dit 'Je voudrais...' plutôt que 'Je veux...'." },
       { test: /\bje\s+suis\s+\d+\s+ans?\b/, original: "je suis ... ans", correction: "j'ai ... ans", explanation: "En français, on utilise le verbe 'avoir' pour l'âge (j'ai 20 ans)." },
-      { test: /\bje\s+suis\s+(faim|soif|chaud|froid)\b/, original: "je suis faim/soif", correction: "j'ai faim / j'ai soif", explanation: "On utilise 'avoir' : j'ai faim, j'ai soif, j'ai chaud." },
-      { test: /\bbeaucoup\s+des\b/, original: "beaucoup des", correction: "beaucoup de", explanation: "Après 'beaucoup', on utilise toujours 'de' sans article (beaucoup de)." },
-      { test: /\bje\s+visité\b|\bj'ai\s+aller\b/, original: "passé composé", correction: "j'ai visité / je suis allé", explanation: "Attention à l'auxiliaire du passé composé : j'ai visité, je suis allé." },
-    ];
-    for (const r of frRules) {
-      if (r.test.test(lower)) {
-        return { hasCorrection: true, original: r.original, correction: r.correction, explanation: r.explanation, targetPhrase: r.correction };
-      }
-    }
-  } else if (bundle.code === "es") {
-    const esRules: Array<{ test: RegExp; original: string; correction: string; explanation: string }> = [
+      { test: /\bje\s+suis\s+(faim|soif|chaud|froid|peur)\b/, original: "je suis faim/soif", correction: "j'ai faim / j'ai soif", explanation: "On utilise 'avoir' : j'ai faim, j'ai soif, j'ai chaud." },
+      { test: /\bbeaucoup\s+des\b|\bun\s+peu\s+des\b/, original: "beaucoup des", correction: "beaucoup de", explanation: "Après 'beaucoup', on utilise toujours 'de' sans article." },
+      { test: /(j'ai\s+visité|j'ai\s+allé|j'ai\s+alle|hier\s+je\s+vais)/, original: "auxiliaire / temps incorrect", correction: "j'ai visité / je suis allé", explanation: "Avec 'aller', on utilise l'auxiliaire 'être' au passé composé : je suis allé." },
+    ],
+    es: [
       { test: /\b(yo\s+)?soy\s+\d+\s+años?\b/, original: "soy ... años", correction: "tengo ... años", explanation: "En español se usa el verbo 'tener' para la edad (tengo 20 años)." },
       { test: /\b(yo\s+)?gusto\b|\bme\s+gusto\b/, original: "me gusto", correction: "me gusta", explanation: "Con el verbo gustar se dice 'me gusta' para cosas en singular." },
-      { test: /\bla\s+problema\b|\bla\s+día\b/, original: "la problema / la día", correction: "el problema / el día", explanation: "'Problema' y 'día' son sustantivos masculinos (el problema, el día)." },
+      { test: /\bla\s+problema\b|\bla\s+día\b|\bla\s+mapa\b/, original: "la problema / la día", correction: "el problema / el día", explanation: "'Problema', 'día' y 'mapa' son sustantivos masculinos." },
       { test: /\bbuenos\s+noches\b/, original: "buenos noches", correction: "buenas noches", explanation: "'Noche' es femenino, así que se dice 'buenas noches'." },
-    ];
-    for (const r of esRules) {
-      if (r.test.test(lower)) {
-        return { hasCorrection: true, original: r.original, correction: r.correction, explanation: r.explanation, targetPhrase: r.correction };
-      }
-    }
-  } else if (bundle.code === "de") {
-    if (/\bich\s+habe\s+\d+\s+jahre\b/.test(lower)) {
-      return { hasCorrection: true, original: "ich habe ... Jahre", correction: "ich bin ... Jahre alt", explanation: "Auf Deutsch benutzt man 'sein' für das Alter: Ich bin 20 Jahre alt.", targetPhrase: "ich bin 20 Jahre alt" };
-    }
-    if (/\bich\s+will\s+bestellen\b|\bich\s+will\s+ein\b/.test(lower)) {
-      return { hasCorrection: true, original: "ich will ...", correction: "ich hätte gerne ...", explanation: "Höflicher sagt man im Café/Restaurant: 'Ich hätte gerne...'", targetPhrase: "Ich hätte gerne einen Kaffee" };
-    }
-  } else if (bundle.code === "it") {
-    if (/\bsono\s+\d+\s+anni\b/.test(lower)) {
-      return { hasCorrection: true, original: "sono ... anni", correction: "ho ... anni", explanation: "In italiano si usa il verbo 'avere' per l'età (ho 20 anni).", targetPhrase: "ho venti anni" };
-    }
-    if (/\bvoglio\s+un\b/.test(lower)) {
-      return { hasCorrection: true, original: "voglio un", correction: "vorrei un", explanation: "Per ordinare con gentilezza è meglio dire 'Vorrei...'.", targetPhrase: "Vorrei un caffè, per favore" };
-    }
-  } else if (bundle.code === "pt") {
-    if (/\b(eu\s+)?sou\s+\d+\s+anos?\b/.test(lower)) {
-      return { hasCorrection: true, original: "eu sou ... anos", correction: "eu tenho ... anos", explanation: "Em português usa-se o verbo 'ter' para idade (Eu tenho 20 anos).", targetPhrase: "Eu tenho vinte anos" };
-    }
-    if (/\beu\s+gosto\s+(?!de\b|do\b|da\b|muito\b)[a-záéíóúãõç]+/.test(lower)) {
-      return { hasCorrection: true, original: "eu gosto ...", correction: "eu gosto de ...", explanation: "O verbo 'gostar' pede a preposição 'de' antes do substantivo (gosto de).", targetPhrase: "Eu gosto de viajar" };
-    }
-  } else if (bundle.code === "ja") {
-    if ((lower.includes("tabeta") || lower.includes("食べた")) && !lower.includes("mashita") && !lower.includes("ました")) {
-      return { hasCorrection: true, original: "食べた", correction: "食べました", explanation: "丁寧な会話では「食べた」より「食べました」が自然です。", targetPhrase: "食べました" };
-    }
-    if (lower.includes("ますでした")) {
-      return { hasCorrection: true, original: "〜ますでした", correction: "〜ました", explanation: "丁寧な過去形は「〜ますでした」ではなく「〜ました」を使います。", targetPhrase: "行きました" };
-    }
-    if (lower.includes("いくました") || lower.includes("いったます")) {
-      return { hasCorrection: true, original: "いくました", correction: "行きました", explanation: "動詞の丁寧な過去形は「行きました」と言います。", targetPhrase: "昨日行きました" };
-    }
-  } else if (bundle.code === "ko") {
-    if ((lower.includes("bogo") || lower.includes("보고 싶어")) && !lower.includes("요")) {
-      return { hasCorrection: true, original: "보고 싶어", correction: "보고 싶어요", explanation: "존댓말 표현으로 '-요'를 붙여서 '보고 싶어요'가 더 자연스럽습니다.", targetPhrase: "보고 싶어요" };
-    }
-    if (lower.includes("갔어요 어제") || lower.includes("어제 가요")) {
-      return { hasCorrection: true, original: "어제 가요", correction: "어제 갔어요", explanation: "'어제'와 함께 쓸 때는 과거형 '-았/었어요'를 사용해요.", targetPhrase: "어제 갔어요" };
-    }
-  } else if (bundle.code === "zh") {
-    if (/我是\d+岁/.test(spokenText)) {
-      return { hasCorrection: true, original: "我是...岁", correction: "我今年二十岁", explanation: "在中文里说年龄时不需要加'是'，直接说'我二十岁'。", targetPhrase: "我今年二十岁" };
-    }
-    if (spokenText.includes("昨天我去") && !spokenText.includes("了")) {
-      return { hasCorrection: true, original: "昨天我去...", correction: "我昨天去了...", explanation: "表达昨天做过的事通常在动词后面加上'了'。", targetPhrase: "我昨天去了" };
-    }
-  } else if (bundle.code === "hi") {
-    if (spokenText.includes("मेरे को") || spokenText.includes("तेरे को")) {
-      return { hasCorrection: true, original: "मेरे को", correction: "मुझे", explanation: "शुद्ध और स्वाभाविक हिंदी में 'मेरे को' की जगह 'मुझे' का उपयोग करें।", targetPhrase: "मुझे यह पसंद है" };
-    }
-    if (spokenText.includes("कल") && spokenText.includes("जाता हूँ")) {
-      return { hasCorrection: true, original: "कल मैं जाता हूँ", correction: "कल मैं गया था", explanation: "'कल' (बीता हुआ) के साथ भूतकाल 'गया था / गई थी' का प्रयोग करें।", targetPhrase: "कल मैं गया था" };
-    }
-  } else if (bundle.code === "ta") {
-    if (spokenText.includes("நேற்று") && (spokenText.includes("போறேன்") || spokenText.includes("போகிறேன்"))) {
-      return { hasCorrection: true, original: "நேற்று போகிறேன்", correction: "நான் நேற்று சென்றேன்", explanation: "'நேற்று' (இறந்த காலம்) கூறும்போது 'சென்றேன் / போனேன்' என்று சொல்ல வேண்டும்.", targetPhrase: "நான் நேற்று சென்றேன்" };
-    }
-  } else if (bundle.code === "si") {
-    if (spokenText.includes("ඊයේ") && (spokenText.includes("යනවා") || spokenText.includes("එනවා"))) {
-      return { hasCorrection: true, original: "මම ඊයේ යනවා", correction: "මම ඊයේ ගියා", explanation: "'ඊයේ' ගැන කියද්දී අතීත කාලය ('ගියා' / 'ආවා') භාවිතා කරන්න.", targetPhrase: "මම ඊයේ ගියා" };
-    }
-    if (spokenText.includes("මට පුළුවන් නෑ")) {
-      return { hasCorrection: true, original: "මට පුළුවන් නෑ", correction: "මට බැහැ", explanation: "සිංහලෙන් නොහැකියාව කියද්දී 'පුළුවන් නෑ' වෙනුවට 'මට බැහැ' කියන්න.", targetPhrase: "මට කරන්න බැහැ" };
-    }
-  } else if (bundle.code === "ar") {
-    if (spokenText.includes("أمس") && (spokenText.includes("أذهب") || spokenText.includes("أروح"))) {
-      return { hasCorrection: true, original: "أذهب أمس", correction: "ذهبتُ أمس", explanation: "عند التحدث عن 'أمس' نستخدم الفعل الماضي مثل 'ذهبتُ أمس'.", targetPhrase: "ذهبتُ أمس" };
-    }
-  } else if (bundle.code === "ru") {
-    if (lower.includes("вчера") && (lower.includes("я иду") || lower.includes("еду"))) {
-      return { hasCorrection: true, original: "вчера я иду", correction: "вчера я ходил", explanation: "Со словом 'вчера' нужно использовать прошедшее время: 'я ходил / ездил'.", targetPhrase: "вчера я ходил" };
-    }
-    if (/мне\s+\d+\s+год\b/.test(lower) && !/1\s+год\b/.test(lower)) {
-      return { hasCorrection: true, original: "мне ... год", correction: "мне 20 лет", explanation: "С числами 5–20 в русском языке используется слово 'лет'.", targetPhrase: "мне двадцать лет" };
-    }
-  } else if (bundle.code === "tr") {
-    if (lower.includes("dün") && (lower.includes("gidiyorum") || lower.includes("geliyorum"))) {
-      return { hasCorrection: true, original: "dün gidiyorum", correction: "dün gittim", explanation: "'Dün' (geçmiş zaman) ile '-di' geçmiş zaman eki kullanılır: 'dün gittim'.", targetPhrase: "dün gittim" };
-    }
-  } else if (bundle.code === "nl") {
-    if (/\bik\s+heb\s+\d+\s+jaar\b/.test(lower)) {
-      return { hasCorrection: true, original: "ik heb ... jaar", correction: "ik ben ... jaar oud", explanation: "In het Nederlands gebruik je 'zijn' voor leeftijd: 'Ik ben 20 jaar'.", targetPhrase: "Ik ben twintig jaar" };
-    }
-  } else if (bundle.code === "sv") {
-    if (/\bjag\s+har\s+\d+\s+år\b/.test(lower)) {
-      return { hasCorrection: true, original: "jag har ... år", correction: "jag är ... år", explanation: "På svenska säger man 'Jag är 20 år', inte 'jag har'.", targetPhrase: "Jag är tjugo år" };
-    }
-  } else if (bundle.code === "id") {
-    if (lower.includes("kemarin") && lower.includes("akan")) {
-      return { hasCorrection: true, original: "kemarin saya akan", correction: "kemarin saya sudah", explanation: "Untuk waktu lampau ('kemarin'), gunakan kata 'sudah' bukan 'akan'.", targetPhrase: "kemarin saya sudah pergi" };
-    }
-  } else if (bundle.code === "th") {
-    if (spokenText.includes("เมื่อวาน") && spokenText.includes("จะไป")) {
-      return { hasCorrection: true, original: "เมื่อวานจะไป", correction: "เมื่อวานฉันไปมาแล้ว", explanation: "สำหรับอดีต ('เมื่อวาน') ให้ใช้ 'ไปมาแล้ว' แทน 'จะไป'", targetPhrase: "เมื่อวานฉันไปมาแล้ว" };
-    }
-  } else if (bundle.code === "vi") {
-    if (lower.includes("hôm qua") && lower.includes("sẽ")) {
-      return { hasCorrection: true, original: "hôm qua tôi sẽ", correction: "hôm qua tôi đã", explanation: "Với 'hôm qua', hãy dùng thì quá khứ 'đã' thay cho 'sẽ'.", targetPhrase: "hôm qua tôi đã đi" };
-    }
+      { test: /\bayer\s+(yo\s+)?(voy|como|hago|tengo)\b/, original: "ayer + presente", correction: "ayer fui / ayer comí", explanation: "Con 'ayer' usa el pretérito perfecto simple ('fui', 'hice', 'comí')." },
+    ],
+    de: [
+      { test: /\bich\s+habe\s+\d+\s+jahre\b/, original: "ich habe ... Jahre", correction: "ich bin ... Jahre alt", explanation: "Auf Deutsch benutzt man 'sein' für das Alter: Ich bin 20 Jahre alt." },
+      { test: /\bich\s+will\s+(bestellen|ein|eine|einen)\b/, original: "ich will ...", correction: "ich hätte gerne ...", explanation: "Höflicher sagt man im Café/Restaurant: 'Ich hätte gerne...'" },
+      { test: /\bich\s+habe\s+gegangen\b|\bgestern\s+ich\s+gehe\b/, original: "Hilfsverb / Zeit Fehler", correction: "ich bin gestern gegangen", explanation: "Bewegungsverben wie 'gehen' bilden das Perfekt mit 'sein'." },
+    ],
+    it: [
+      { test: /\bsono\s+\d+\s+anni\b/, original: "sono ... anni", correction: "ho ... anni", explanation: "In italiano si usa il verbo 'avere' per l'età (ho 20 anni)." },
+      { test: /\bvoglio\s+un\b/, original: "voglio un", correction: "vorrei un", explanation: "Per ordinare con gentilezza è meglio dire 'Vorrei...'." },
+      { test: /\bieri\s+(io\s+)?vado\b|\bio\s+ho\s+andato\b/, original: "ieri vado / ho andato", correction: "ieri sono andato", explanation: "Con 'andare' al passato prossimo si usa l'ausiliare 'essere'." },
+    ],
+    pt: [
+      { test: /\b(eu\s+)?sou\s+\d+\s+anos?\b/, original: "eu sou ... anos", correction: "eu tenho ... anos", explanation: "Em português usa-se o verbo 'ter' para idade (Eu tenho 20 anos)." },
+      { test: /\beu\s+gosto\s+(?!de\b|do\b|da\b|muito\b)[a-záéíóúãõç]+/, original: "eu gosto ...", correction: "eu gosto de ...", explanation: "O verbo 'gostar' pede a preposição 'de' antes do substantivo." },
+      { test: /\bontem\s+(eu\s+)?vou\b/, original: "ontem eu vou", correction: "ontem eu fui", explanation: "Com 'ontem', use o pretérito perfeito ('fui', 'fiz', 'vi')." },
+    ],
+    ja: [
+      { test: /(食べ|行き|見|し)ますでした|ますでした/, original: "〜ますでした", correction: "〜ました", explanation: "丁寧な過去形は「〜ますでした」ではなく「〜ました」を使います。" },
+      { test: /(tabeta|食べた)(?!.*(mashita|ました))/i, original: "食べた", correction: "食べました", explanation: "丁寧な会話では「食べた」より「食べました」が自然です。" },
+      { test: /(綺麗|静か|元気|好き|有名)かった/, original: "な形容詞 + かった", correction: "綺麗でした / 静かでした", explanation: "な形容詞の過去形は「〜でした」を使います。" },
+      { test: /昨日.*(行きます|食べます|見ます|します)/, original: "昨日 + 現在形", correction: "昨日行きました", explanation: "「昨日」のことを話すときは過去形「〜ました」を使います。" },
+    ],
+    ko: [
+      { test: /(먹었요|갔요|했요|가았어요|오았어요)/, original: "과거형 축약 오류", correction: "먹었어요 / 갔어요", explanation: "올바른 과거 시제 어미('-았/었어요')를 사용하세요." },
+      { test: /(어제|지난주).*(가요|먹어요|해요|봐요)/, original: "어제 + 현재형", correction: "어제 갔어요", explanation: "'어제'와 함께 쓸 때는 과거형 '-았/었어요'를 사용해요." },
+      { test: /보고\s*싶어(?!요)|가고\s*싶어(?!요)/, original: "반말 어미", correction: "보고 싶어요", explanation: "정중한 대화에서는 '-요'를 붙이는 것이 자연스럽습니다." },
+    ],
+    zh: [
+      { test: /我是\d+岁/, original: "我是...岁", correction: "我今年二十岁", explanation: "在中文里说年龄时不需要加'是'，直接说'我二十岁'。" },
+      { test: /昨天我(去|吃|看|买)(?!.*了)/, original: "昨天 + 动词 (缺了)", correction: "我昨天去了", explanation: "表达昨天做过的事通常在动词后面加上'了'。" },
+      { test: /我明天去了|我昨天要去/, original: "时间词与体助词冲突", correction: "我明天要去 / 我昨天去了", explanation: "'明天'配合将要做的事，'了'表示已经完成。" },
+    ],
+    hi: [
+      { test: /मेरे को|तेरे को/, original: "मेरे को / तेरे को", correction: "मुझे / तुम्हें", explanation: "शुद्ध और स्वाभाविक हिंदी में 'मेरे को' की जगह 'मुझे' का उपयोग करें।" },
+      { test: /कल.*(जाता हूँ|जा रहा हूँ|आता हूँ|खाता हूँ)/, original: "कल मैं जाता हूँ", correction: "कल मैं गया था", explanation: "'कल' (बीता हुआ) के साथ भूतकाल 'गया था / गई थी' का प्रयोग करें।" },
+      { test: /मैं\s+खाना\s+खाया|मैं\s+काम\s+किया|मैं\s+देखा/, original: "मैं किया (बिना ने)", correction: "मैंने खाना खाया", explanation: "सकर्मक भूतकाल की क्रिया के साथ 'मैं' की जगह 'मैंने' का प्रयोग होता है।" },
+    ],
+    ta: [
+      { test: /(நேற்று|கடந்த வாரம்).*(போறேன்|போகிறேன்|வருகிறேன்|வரேன்|செய்கிறேன்|சாப்பிடுகிறேன்)/, original: trimmed, correction: "நான் நேற்று சென்றேன்", explanation: "'நேற்று' (இறந்த காலம்) கூறும்போது 'சென்றேன் / போனேன்' என்று சொல்ல வேண்டும்." },
+      { test: /(நாளை|அடுத்த வாரம்).*(போனேன்|வந்தேன்|சென்றேன்)/, original: trimmed, correction: "நான் நாளை போவேன்", explanation: "'நாளை' பற்றிப் பேசும்போது எதிர்கால வினைச்சொல் ('போவேன் / வருவேன்') பயன்படுத்தவும்." },
+      { test: /எனக்கு\s+தெரியும்\s+இல்லை|எனக்கு\s+பிடிக்கும்\s+இல்லை/, original: "தெரியும் இல்லை", correction: "எனக்குத் தெரியாது / பிடிக்காது", explanation: "தமிழில் எதிர்மறைக்கு 'தெரியாது / பிடிக்காது' எனச் சொல்ல வேண்டும்." },
+    ],
+    si: [
+      { test: /(ඊයේ|පෙරේදා|ගිය සතියේ).*(යනවා|එනවා|කරනවා|කනවා|බොනවා|ගන්නවා|ලියනවා)/, original: trimmed, correction: "මම ඊයේ ගියා / කළා", explanation: "'ඊයේ / ගිය සතියේ' ගැන කියද්දී අතීත කාලය ('ගියා' / 'ආවා') භාවිතා කරන්න." },
+      { test: /(හෙට|ලබන සතියේ).*(ගියා|ආවා|කළා|කෑවා)/, original: trimmed, correction: "මම හෙට යනවා / යන්නම්", explanation: "'හෙට' ගැන කියද්දී අනාගත/වර්තමාන ක්‍රියා පදය ('යනවා / යන්නම්') භාවිතා කරන්න." },
+      { test: /මට\s+පුළුවන්\s+නෑ|මම\s+පුළුවන්\s+නෑ|මම\s+බැහැ/, original: "මට පුළුවන් නෑ", correction: "මට බැහැ", explanation: "සිංහලෙන් නොහැකියාව කියද්දී 'පුළුවන් නෑ' වෙනුවට 'මට බැහැ' කියන්න." },
+      { test: /මට\s+(ගෙදර\s+|පාසල්\s+|වැඩට\s+)?යනවා|මට\s+එනවා|මම\s+ඕනේ/, original: "මට යනවා / මම ඕනේ", correction: "මම යනවා / මට ඕනේ", explanation: "'යනවා' සඳහා 'මම' සහ 'ඕනේ' සඳහා 'මට' යෙදීම නිවැරදියි." },
+    ],
+    ar: [
+      { test: /أمس.*(أذهب|أروح|آكل|أشرب)/, original: "أذهب أمس", correction: "ذهبتُ أمس", explanation: "عند التحدث عن 'أمس' نستخدم الفعل الماضي مثل 'ذهبتُ أمس'." },
+      { test: /غداً.*(ذهبت|أكلت|شربت|جئت)/, original: "غداً + ماضي", correction: "سأذهب غداً", explanation: "عند التحدث عن 'غداً' نستخدم صيغة المستقبل 'سأذهب'." },
+      { test: /أنا\s+يحب|أنا\s+يذهب|نحن\s+أحب/, original: "عدم تطابق الضمير", correction: "أنا أحب / نحن نحب", explanation: "يجب أن يطابق الفعل المضارع الضمير ('أنا أ...' و'نحن ن...')." },
+    ],
+    ru: [
+      { test: /вчера.*(я\s+иду|еду|делаю|смотрю)/, original: "вчера я иду", correction: "вчера я ходил", explanation: "Со словом 'вчера' нужно использовать прошедшее время: 'я ходил'." },
+      { test: /завтра.*(ходил|делал|пошёл|купил)/, original: "завтра + прошедшее время", correction: "завтра я пойду", explanation: "Со словом 'завтра' используйте будущее время." },
+      { test: /мне\s+\d+\s+год\b/, original: "мне ... год", correction: "мне 20 лет", explanation: "С числами 5–20 в русском языке используется слово 'лет'." },
+    ],
+    tr: [
+      { test: /\bdün\b.*\b(gidiyorum|geliyorum|yapıyorum|yiyorum)\b/, original: "dün gidiyorum", correction: "dün gittim", explanation: "'Dün' ile '-di' geçmiş zaman eki kullanılır: 'dün gittim'." },
+      { test: /\byarın\b.*\b(gittim|geldim|yaptım)\b/, original: "yarın + geçmiş zaman", correction: "yarın gideceğim", explanation: "'Yarın' için gelecek zaman eki '-ecek/-acak' kullanılır." },
+    ],
+    nl: [
+      { test: /\bik\s+heb\s+\d+\s+jaar\b/, original: "ik heb ... jaar", correction: "ik ben ... jaar oud", explanation: "In het Nederlands gebruik je 'zijn' voor leeftijd: 'Ik ben 20 jaar'." },
+      { test: /\bgisteren\s+(ik\s+)?ga\b|\bik\s+ga\s+gisteren\b/, original: "gisteren + tegenwoordige tijd", correction: "gisteren ging ik", explanation: "Gebruik voor 'gisteren' de verleden tijd (ging / ben gegaan)." },
+    ],
+    sv: [
+      { test: /\bjag\s+har\s+\d+\s+år\b/, original: "jag har ... år", correction: "jag är ... år", explanation: "På svenska säger man 'Jag är 20 år', inte 'jag har'." },
+      { test: /\bigår\s+(jag\s+)?går\b|\bjag\s+går\s+igår\b/, original: "igår + presens", correction: "igår gick jag", explanation: "Använd preteritum ('gick', 'gjorde') med 'igår'." },
+    ],
+    id: [
+      { test: /\bkemarin\b.*\bakan\b/, original: "kemarin saya akan", correction: "kemarin saya sudah", explanation: "Untuk waktu lampau ('kemarin'), gunakan kata 'sudah' bukan 'akan'." },
+      { test: /\bbesok\b.*\bsudah\b/, original: "besok saya sudah", correction: "besok saya akan", explanation: "Untuk masa depan ('besok'), gunakan 'akan' bukan 'sudah'." },
+    ],
+    th: [
+      { test: /เมื่อวาน.*จะ(ไป|ทำ|กิน)/, original: "เมื่อวานจะไป", correction: "เมื่อวานฉันไปมาแล้ว", explanation: "สำหรับอดีต ('เมื่อวาน') ให้ใช้ 'ไปมาแล้ว' แทน 'จะไป'" },
+      { test: /พรุ่งนี้.*มาแล้ว/, original: "พรุ่งนี้...มาแล้ว", correction: "พรุ่งนี้ฉันจะไป", explanation: "สำหรับอนาคต ('พรุ่งนี้') ให้ใช้ 'จะ...' แทน 'มาแล้ว'" },
+    ],
+    vi: [
+      { test: /(?:^|\s)hôm qua\s+.*sẽ(?=\s|[.,!?]|$)/, original: "hôm qua tôi sẽ", correction: "hôm qua tôi đã", explanation: "Với 'hôm qua', hãy dùng thì quá khứ 'đã' thay cho 'sẽ'." },
+      { test: /(?:^|\s)ngày mai\s+.*đã(?=\s|[.,!?]|$)/, original: "ngày mai tôi đã", correction: "ngày mai tôi sẽ", explanation: "Với 'ngày mai', hãy dùng thì tương lai 'sẽ' thay cho 'đã'." },
+    ],
+  };
+
+  const rules = nonEnRules[bundle.code];
+  if (rules) {
+    const sample = ["si", "ta", "hi", "ja", "zh", "ar", "th"].includes(bundle.code) ? trimmed : lower;
+    const hit = matchGrammarRules(sample, rules);
+    if (hit) return hit;
   }
 
   return { hasCorrection: false, original: "", correction: "", explanation: "", targetPhrase: "" };
 }
 
-/**
- * Checks whether the learner spoke English (instead of target language) when practicing any non-English language.
- */
 export function isEnglishInNonNativeSession(spokenText: string, language: string): boolean {
   const bundle = resolveLanguageBundle(language);
   if (bundle.code === "en") return false;

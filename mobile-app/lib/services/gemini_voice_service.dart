@@ -89,6 +89,37 @@ class GeminiVoiceService {
     }
   }
 
+  GrammarCorrection _buildCorrectionFromJson({
+    required Map<String, dynamic> parsed,
+    required String fallbackReply,
+    required String fallbackQuestion,
+    required String modelUsed,
+    required String engineUsed,
+    required int latencyMs,
+    required bool isOfflineFallback,
+  }) {
+    final bool hasCorr = parsed['hasCorrection'] == true;
+    final String corr = (parsed['correction'] ?? '').toString().trim();
+    final String rawTarget = (parsed['targetPhrase'] ?? '').toString().trim();
+    final String effectiveTarget = rawTarget.isNotEmpty ? rawTarget : corr;
+    final String rawReply = (parsed['spokenReply'] ?? '').toString().trim();
+    final String rawNextQ = (parsed['nextQuestion'] ?? '').toString().trim();
+
+    return GrammarCorrection(
+      hasCorrection: hasCorr,
+      original: (parsed['original'] ?? '').toString().trim(),
+      correction: corr,
+      explanation: (parsed['explanation'] ?? '').toString().trim(),
+      spokenReply: rawReply.isNotEmpty ? rawReply : fallbackReply,
+      targetPhrase: effectiveTarget,
+      nextQuestion: rawNextQ.isNotEmpty ? rawNextQ : fallbackQuestion,
+      modelUsed: modelUsed,
+      engineUsed: engineUsed,
+      latencyMs: latencyMs,
+      isOfflineFallback: isOfflineFallback,
+    );
+  }
+
   GrammarCorrection _applyHybridQualityAndScenarioGuard({
     required GrammarCorrection result,
     required String userSpeech,
@@ -121,7 +152,7 @@ class GeminiVoiceService {
         original: match.original,
         correction: match.correction,
         explanation: match.explanation,
-        spokenReply: bundle.correctionPromptTemplate(match.correction),
+        spokenReply: bundle.correctionPromptTemplate(phrase),
         targetPhrase: phrase,
         nextQuestion: result.nextQuestion.isNotEmpty ? result.nextQuestion : scenarioNextQ,
         modelUsed: result.modelUsed,
@@ -141,6 +172,39 @@ class GeminiVoiceService {
         spokenReply: bundle.correctionPromptTemplate(targetPhrase),
         targetPhrase: targetPhrase,
         nextQuestion: scenarioNextQ,
+        modelUsed: result.modelUsed,
+        engineUsed: result.engineUsed,
+        latencyMs: result.latencyMs,
+        isOfflineFallback: result.isOfflineFallback,
+      );
+    }
+
+    // Ensure when model flags an error, it ALWAYS populates targetPhrase & speaks the correction aloud
+    if (result.hasCorrection) {
+      final resolvedTarget = result.targetPhrase.trim().isNotEmpty
+          ? result.targetPhrase.trim()
+          : result.correction.trim();
+      final resolvedCorr = result.correction.trim().isNotEmpty
+          ? result.correction.trim()
+          : resolvedTarget;
+      String spoken = result.spokenReply.trim();
+      final checkNeedle = resolvedTarget.length > 10
+          ? resolvedTarget.substring(0, 10).toLowerCase()
+          : resolvedTarget.toLowerCase();
+      if (resolvedTarget.isNotEmpty &&
+          (spoken.isEmpty ||
+              (!spoken.toLowerCase().contains(resolvedTarget.toLowerCase()) &&
+                  (checkNeedle.isEmpty || !spoken.toLowerCase().contains(checkNeedle))))) {
+        spoken = bundle.correctionPromptTemplate(resolvedTarget);
+      }
+      return GrammarCorrection(
+        hasCorrection: true,
+        original: result.original.trim().isNotEmpty ? result.original.trim() : userSpeech.trim(),
+        correction: resolvedCorr,
+        explanation: result.explanation,
+        spokenReply: spoken,
+        targetPhrase: resolvedTarget,
+        nextQuestion: result.nextQuestion.trim().isNotEmpty ? result.nextQuestion.trim() : scenarioNextQ,
         modelUsed: result.modelUsed,
         engineUsed: result.engineUsed,
         latencyMs: result.latencyMs,
@@ -512,8 +576,10 @@ TASK:
     final stopwatch = Stopwatch()..start();
 
     final activeCoach = coach ?? CoachPersona.defaultCoach;
+    final nativeBundle = LanguagePack20.resolve(targetLanguage);
     final String correctionTemplate =
-        LanguagePack20.resolve(targetLanguage).correctionPromptTemplate('[exact targetPhrase]');
+        nativeBundle.correctionPromptTemplate('[exact targetPhrase]');
+    final String fallbackNativeReply = nativeBundle.errorFallback;
     final String historySection = conversationHistory.isNotEmpty
         ? '\nRECENT CONVERSATION HISTORY (do NOT repeat any prior question or phrase):\n${conversationHistory.join("\n")}\n'
         : '';
@@ -528,25 +594,25 @@ $historySection
 Learner said: "$userSpeech"
 Drill Mode: $_drillModeEnabled
 
-Evaluate learner's speech carefully.
+Evaluate learner's speech VERY CAREFULLY like a strict, encouraging native teacher.
 IMPORTANT LOGIC RULES:
-1. STAY 100% LOCKED TO TOPIC & CATEGORY + ZERO REPETITION:
-   - Your reply and follow-up question MUST relate specifically to "$category" / "$topicTitle".
-   - NEVER repeat a question already shown in RECENT CONVERSATION HISTORY; think creatively of a fresh, natural new angle every turn!
-2. IF LEARNER MADE A GRAMMAR/VOCAB ERROR (hasCorrection == true):
+1. STRICT GRAMMAR, PHRASING & IMMERSION INSPECTION ($targetLanguage):
+   - Inspect EVERY word in "$userSpeech" for grammar mistakes, wrong verb tense, subject-verb disagreement, missing verbs/articles/prepositions/particles, wrong gender/plural, broken word order, nonsensical/off-grammar phrasing, OR speaking English when $targetLanguage is not English.
+   - NEVER ignore errors or falsely praise an ungrammatical sentence! Whenever ANY mistake exists (even a small tense/word error), you MUST set "hasCorrection": true.
+   - Stay 100% locked to "$category" / "$topicTitle" and NEVER repeat a question already shown in RECENT CONVERSATION HISTORY.
+2. IF LEARNER MADE ANY ERROR OR SPOKE WRONG LANGUAGE (hasCorrection == true):
    - Set "hasCorrection": true
    - Set "original": the learner's flawed phrase
-   - Set "correction": the natural correct phrasing in $targetLanguage
-   - Set "explanation": concise 1-sentence tip
-   - Set "targetPhrase": the exact natural corrected sentence in $targetLanguage to repeat
+   - Set "correction": the natural correct sentence/phrase in pure $targetLanguage
+   - Set "explanation": concise 1-sentence reason explaining WHY it was wrong and how to fix it
+   - Set "targetPhrase": concise natural corrected phrase in pure $targetLanguage for the learner to repeat
    - Set "spokenReply": "$correctionTemplate" (Replace [exact targetPhrase] with your actual targetPhrase)
    - CRITICAL: spokenReply MUST BE 100% in pure $targetLanguage native script (never mix Bengali/foreign letters into Tamil or gibberish into Sinhala)!
-   - DO NOT ASK A NEW SCENARIO QUESTION in spokenReply! The learner must repeat the correction first!
+   - DO NOT ASK A NEW SCENARIO QUESTION in spokenReply! The learner must hear and repeat the correction first!
    - Set "nextQuestion": The next scenario question in $targetLanguage to ask AFTER the learner repeats correctly.
-
-2. IF LEARNER SPOKE CORRECTLY (hasCorrection == false):
+3. IF LEARNER SPOKE ACCURATELY AND NATURALLY (hasCorrection == false):
    - Set "hasCorrection": false
-   - Set "spokenReply": 1 warm sentence in pure $targetLanguage reacting specifically to the meaning of what the learner said ("$userSpeech"), followed IMMEDIATELY by 1 engaging scenario question in $targetLanguage for the learner to answer (total max 24 words). Speak 100% in pure $targetLanguage native script (zero foreign characters, English translations, or romanizations).
+   - Set "spokenReply": 1 warm sentence in pure $targetLanguage reacting specifically to the meaning of "$userSpeech", followed IMMEDIATELY by 1 engaging scenario question in $targetLanguage (total max 24 words). Speak 100% in pure $targetLanguage native script (zero foreign characters, English translations, or romanizations).
    - Set "nextQuestion": The exact question asked at the end of spokenReply.
 
 Reply ONLY with valid JSON:
@@ -575,18 +641,24 @@ Reply ONLY with valid JSON:
         if (nativeNano != null) {
           try {
             final parsed = _extractJsonObject(nativeNano['text']!);
-            return GrammarCorrection(
-              hasCorrection: parsed['hasCorrection'] ?? false,
-              original: parsed['original'] ?? '',
-              correction: parsed['correction'] ?? '',
-              explanation: parsed['explanation'] ?? '',
-              spokenReply: parsed['spokenReply'] ?? '',
-              targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
-              nextQuestion: parsed['nextQuestion'] ?? '',
-              modelUsed: 'Firebase AI Hybrid (On-Device Gemini Nano 4 Preview)',
-              engineUsed: 'ON_DEVICE_NANO',
-              latencyMs: stopwatch.elapsedMilliseconds,
-              isOfflineFallback: false,
+            return _applyHybridQualityAndScenarioGuard(
+              result: _buildCorrectionFromJson(
+                parsed: parsed,
+                fallbackReply: fallbackNativeReply,
+                fallbackQuestion: nativeBundle.defaultFollowUpQuestion,
+                modelUsed: 'Firebase AI Hybrid (On-Device Gemini Nano 4 Preview)',
+                engineUsed: 'ON_DEVICE_NANO',
+                latencyMs: stopwatch.elapsedMilliseconds,
+                isOfflineFallback: false,
+              ),
+              userSpeech: userSpeech,
+              targetLanguage: targetLanguage,
+              scenarioContext: scenarioContext,
+              topicTitle: topicTitle,
+              category: category,
+              subCategory: subCategory,
+              starterQuestions: starterQuestions,
+              conversationHistory: conversationHistory,
             );
           } catch (_) {}
         }
@@ -606,9 +678,6 @@ Reply ONLY with valid JSON:
       );
     }
 
-    final nativeBundle = LanguagePack20.resolve(targetLanguage);
-    final String fallbackNativeReply = nativeBundle.errorFallback;
-
     // RULE 2A: NATIVE ANDROID FIREBASE AI LOGIC HYBRID SDK (InferenceMode.PREFER_ON_DEVICE + Nano 4 PREVIEW)
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       final nativeRes = await _invokeAndroidNativeHybrid(
@@ -617,25 +686,20 @@ Reply ONLY with valid JSON:
         mode: hybridMode == 'cloud_only' ? 'ONLY_IN_CLOUD' : 'PREFER_ON_DEVICE',
         modelOption: 'PREVIEW',
         expectJson: true,
-        timeout: const Duration(milliseconds: 4500),
+        timeout: const Duration(milliseconds: 5800),
       );
       if (nativeRes != null) {
         try {
           final parsed = _extractJsonObject(nativeRes['text']!);
           final bool isLocal = nativeRes['inferenceSource'] == 'ON_DEVICE';
-          final rawReply = (parsed['spokenReply'] ?? '').toString().trim();
           debugPrint(
             'Android Firebase AI Hybrid completed (${nativeRes['inferenceSource']} | ${nativeRes['modelOption']}) in ${stopwatch.elapsedMilliseconds}ms',
           );
           return _applyHybridQualityAndScenarioGuard(
-            result: GrammarCorrection(
-              hasCorrection: parsed['hasCorrection'] ?? false,
-              original: parsed['original'] ?? '',
-              correction: parsed['correction'] ?? '',
-              explanation: parsed['explanation'] ?? '',
-              spokenReply: rawReply.isNotEmpty ? rawReply : fallbackNativeReply,
-              targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
-              nextQuestion: parsed['nextQuestion'] ?? '',
+            result: _buildCorrectionFromJson(
+              parsed: parsed,
+              fallbackReply: fallbackNativeReply,
+              fallbackQuestion: nativeBundle.defaultFollowUpQuestion,
               modelUsed: isLocal
                   ? 'Firebase AI Hybrid (On-Device Gemini Nano 4 Preview)'
                   : 'Firebase AI Hybrid (Cloud Gemini 3.5 Flash)',
@@ -671,21 +735,16 @@ Reply ONLY with valid JSON:
           ),
         );
         final aiResponse = await aiModel.generateContent([Content.text(prompt)])
-            .timeout(const Duration(milliseconds: 4500));
+            .timeout(const Duration(milliseconds: 5800));
         final text = aiResponse.text?.trim();
         if (text != null && text.isNotEmpty) {
           final parsed = _extractJsonObject(text);
-          final rawReply = (parsed['spokenReply'] ?? '').toString().trim();
           debugPrint('Firebase AI Logic inference completed in ${stopwatch.elapsedMilliseconds}ms');
           return _applyHybridQualityAndScenarioGuard(
-            result: GrammarCorrection(
-              hasCorrection: parsed['hasCorrection'] ?? false,
-              original: parsed['original'] ?? '',
-              correction: parsed['correction'] ?? '',
-              explanation: parsed['explanation'] ?? '',
-              spokenReply: rawReply.isNotEmpty ? rawReply : fallbackNativeReply,
-              targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
-              nextQuestion: parsed['nextQuestion'] ?? '',
+            result: _buildCorrectionFromJson(
+              parsed: parsed,
+              fallbackReply: fallbackNativeReply,
+              fallbackQuestion: nativeBundle.defaultFollowUpQuestion,
               modelUsed: 'Firebase AI Logic (Gemini 3.5 Flash)',
               engineUsed: 'CLOUD_GEMINI_2.5_FLASH',
               latencyMs: stopwatch.elapsedMilliseconds,
@@ -750,7 +809,7 @@ Reply ONLY with valid JSON:
                     }
                   }),
                 )
-                .timeout(const Duration(milliseconds: 4500));
+                .timeout(const Duration(milliseconds: 5800));
 
             debugPrint('Gemini [$modelName] Status: ${response.statusCode}');
 
@@ -760,17 +819,12 @@ Reply ONLY with valid JSON:
               final text = body['candidates'][0]['content']['parts'][0]['text'];
               debugPrint('Gemini Text: $text');
               final parsed = _extractJsonObject(text);
-              final rawReply = (parsed['spokenReply'] ?? '').toString().trim();
 
               return _applyHybridQualityAndScenarioGuard(
-                result: GrammarCorrection(
-                  hasCorrection: parsed['hasCorrection'] ?? false,
-                  original: parsed['original'] ?? '',
-                  correction: parsed['correction'] ?? '',
-                  explanation: parsed['explanation'] ?? '',
-                  spokenReply: rawReply.isNotEmpty ? rawReply : fallbackNativeReply,
-                  targetPhrase: parsed['targetPhrase'] ?? (parsed['correction'] ?? ''),
-                  nextQuestion: parsed['nextQuestion'] ?? nativeBundle.defaultFollowUpQuestion,
+                result: _buildCorrectionFromJson(
+                  parsed: parsed,
+                  fallbackReply: fallbackNativeReply,
+                  fallbackQuestion: nativeBundle.defaultFollowUpQuestion,
                   modelUsed: 'Direct Gemini Fallback ($modelName)',
                   engineUsed: 'DIRECT_GEMINI_FALLBACK',
                   latencyMs: stopwatch.elapsedMilliseconds,

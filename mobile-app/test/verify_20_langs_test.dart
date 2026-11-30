@@ -35,18 +35,48 @@ void main() {
       expect(open1, isNot(open2), reason: '$lang repeated the same opening!');
     }
 
-    // Verify Offline Grammar Detection across multiple languages
-    expect(LanguagePack20.detectGrammarMistake('I am agree with you', 'English').hasCorrection, isTrue);
+    // Verify Offline Grammar Detection across all 20 languages
+    final sampleErrors = <String, String>{
+      'English': 'I am agree with you',
+      'French': 'Je veux un café crème',
+      'Spanish': 'Yo soy 20 años',
+      'German': 'Ich habe 25 Jahre',
+      'Italian': 'Sono 20 anni',
+      'Portuguese': 'Eu sou 20 anos',
+      'Japanese': 'tabeta',
+      'Korean': '보고 싶어',
+      'Chinese': '我是20岁',
+      'Hindi': 'मेरे को यह पसंद है',
+      'Tamil': 'நான் நேற்று போகிறேன்',
+      'Sinhala': 'මම ඊයේ යනවා',
+      'Arabic': 'أمس أذهب إلى العمل',
+      'Russian': 'вчера я иду туда',
+      'Turkish': 'dün gidiyorum',
+      'Dutch': 'Ik heb 20 jaar',
+      'Swedish': 'Jag har 20 år',
+      'Indonesian': 'kemarin saya akan pergi',
+      'Thai': 'เมื่อวานฉันจะไป',
+      'Vietnamese': 'hôm qua tôi sẽ đi',
+    };
+    for (final entry in sampleErrors.entries) {
+      final res = LanguagePack20.detectGrammarMistake(entry.value, entry.key);
+      expect(res.hasCorrection, isTrue, reason: '${entry.key} failed to catch mistake: ${entry.value}');
+      expect(res.correction.isNotEmpty, isTrue);
+      expect(res.targetPhrase.isNotEmpty, isTrue);
+    }
+
     expect(LanguagePack20.detectGrammarMistake("He don't play cricket", 'English').hasCorrection, isTrue);
     expect(LanguagePack20.detectGrammarMistake('Yesterday I go to Paris', 'English').hasCorrection, isTrue);
     expect(LanguagePack20.detectGrammarMistake("I didn't went there", 'English').hasCorrection, isTrue);
-    expect(LanguagePack20.detectGrammarMistake('Je veux un café crème', 'French').hasCorrection, isTrue);
-    expect(LanguagePack20.detectGrammarMistake('Je suis 25 ans', 'French').hasCorrection, isTrue);
-    expect(LanguagePack20.detectGrammarMistake('Yo soy 20 años', 'Spanish').hasCorrection, isTrue);
-    expect(LanguagePack20.detectGrammarMistake('Ich habe 25 Jahre', 'German').hasCorrection, isTrue);
-    expect(LanguagePack20.detectGrammarMistake('Sono 20 anni', 'Italian').hasCorrection, isTrue);
-    expect(LanguagePack20.detectGrammarMistake('tabeta', 'Japanese').hasCorrection, isTrue);
-    expect(LanguagePack20.detectGrammarMistake('보고 싶어', 'Korean').hasCorrection, isTrue);
+    expect(LanguagePack20.detectGrammarMistake('I can to do this', 'English').hasCorrection, isTrue);
+    expect(LanguagePack20.detectGrammarMistake('I am very happy today.', 'English').hasCorrection, isFalse);
     expect(LanguagePack20.detectGrammarMistake('I would like a cup of tea.', 'English').hasCorrection, isFalse);
+
+    // Verify 20-language incomplete connector detection for natural pause timing
+    expect(LanguagePack20.endsWithIncompleteConnector('I went there because', 'English'), isTrue);
+    expect(LanguagePack20.endsWithIncompleteConnector('මම ඊයේ ගියා නමුත්', 'Sinhala'), isTrue);
+    expect(LanguagePack20.endsWithIncompleteConnector('நான் சென்றேன் ஆனால்', 'Tamil'), isTrue);
+    expect(LanguagePack20.endsWithIncompleteConnector('私は昨日', 'Japanese'), isFalse);
+    expect(LanguagePack20.endsWithIncompleteConnector('昨日は', 'Japanese'), isTrue);
   });
 }

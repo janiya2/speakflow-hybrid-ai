@@ -190,6 +190,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   double _voiceSpeed = 0.9;
   Timer? _callTimer;
   Timer? _silenceTimer;
+  DateTime? _silenceDeadline;
   Timer? _proactiveNudgeTimer;
   Timer? _reconnectTimer;
   Timer? _micKeepAliveTimer;
@@ -355,16 +356,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     }
   }
 
-  static const Set<String> _trailingThinkingWords = {
-    'like', 'to', 'the', 'a', 'an', 'is', 'are', 'was', 'were', 'am', 'be',
-    'want', 'need', 'have', 'has', 'had', 'can', 'could', 'would', 'should',
-    'will', 'shall', 'may', 'might', 'because', 'but', 'and', 'or', 'so', 'if',
-    'when', 'that', 'which', 'who', 'what', 'where', 'how', 'for', 'of', 'in',
-    'on', 'at', 'with', 'from', 'by', 'as', 'into', 'about', 'my', 'your',
-    'his', 'her', 'our', 'their', 'this', 'these', 'those', 'very', 'really',
-  };
-
   static final RegExp _nonSpeechCharsRegex = RegExp(r'[^\p{L}\p{N}\p{M}\s]', unicode: true);
+  static final RegExp _terminalPunctuationRegex = RegExp(r'[.!?。！？।؟]$');
 
   String _normalizeForSpeechCompare(String text) {
     return text.toLowerCase().replaceAll(_nonSpeechCharsRegex, '').replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -372,29 +365,57 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
   int _naturalPauseDelayMs(String text, {required bool isFinalResult}) {
     final trimmed = text.trim();
-    if (trimmed.isEmpty) return 1100;
+    if (trimmed.isEmpty) return 1400;
     final normalized = _normalizeForSpeechCompare(trimmed);
     final words = normalized
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .toList();
-    if (words.isEmpty) return 1100;
+    if (words.isEmpty) return 1400;
+
+    final hasTerminalPunct = _terminalPunctuationRegex.hasMatch(trimmed);
+    final endsIncomplete = LanguagePack20.endsWithIncompleteConnector(trimmed, widget.topic.language);
     final hasNonSpacedScript = RegExp(r'[\u3040-\u30ff\u4e00-\u9fff\u0e00-\u0e7f]').hasMatch(normalized);
-    if (hasNonSpacedScript && normalized.length >= 8) {
-      return isFinalResult ? 850 : 1450;
+
+    if (hasNonSpacedScript) {
+      if (normalized.length < 6 || endsIncomplete) {
+        return isFinalResult ? 2100 : 2500;
+      }
+      if (hasTerminalPunct) {
+        return isFinalResult ? 950 : 1350;
+      }
+      return isFinalResult ? 1350 : 1850;
     }
-    final endsIncomplete = _trailingThinkingWords.contains(words.last);
-    if (endsIncomplete || words.length <= 2) {
-      return isFinalResult ? 1350 : 1950;
+
+    if (endsIncomplete || words.length <= 3) {
+      return isFinalResult ? 2200 : 2600;
     }
-    return isFinalResult ? 850 : 1450;
+    if (hasTerminalPunct) {
+      return isFinalResult ? 950 : 1350;
+    }
+    return isFinalResult ? 1400 : 1950;
   }
 
-  void _scheduleUtteranceSubmission(String text, {required bool isFinalResult}) {
+  void _scheduleUtteranceSubmission(
+    String text, {
+    required bool isFinalResult,
+    bool preserveLongerDeadline = false,
+  }) {
     _silenceTimer?.cancel();
-    if (text.trim().isEmpty) return;
-    final delayMs = _naturalPauseDelayMs(text, isFinalResult: isFinalResult);
+    if (text.trim().isEmpty) {
+      _silenceDeadline = null;
+      return;
+    }
+    int delayMs = _naturalPauseDelayMs(text, isFinalResult: isFinalResult);
+    if (preserveLongerDeadline && _silenceDeadline != null) {
+      final remainingMs = _silenceDeadline!.difference(DateTime.now()).inMilliseconds;
+      if (remainingMs > delayMs) {
+        delayMs = remainingMs;
+      }
+    }
+    _silenceDeadline = DateTime.now().add(Duration(milliseconds: delayMs));
     _silenceTimer = Timer(Duration(milliseconds: delayMs), () {
+      _silenceDeadline = null;
       if (_userSpeech.trim().isNotEmpty && !_isProcessing && !_isBotSpeaking && !_callEnded) {
         final textToSubmit = _userSpeech.trim();
         _accumulatedSpeech = '';
@@ -416,9 +437,9 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
       if (!_isBotSpeaking && !_isProcessing && !_callEnded && !_isMuted) {
         if (_userSpeech.trim().isNotEmpty) {
-          // Preserve partial sentence ("I like") and keep mic armed in case student resumes after thinking
+          // Preserve partial sentence and existing thinking window across mic bursts so coach never interrupts mid-thought
           _accumulatedSpeech = _userSpeech.trim();
-          _scheduleUtteranceSubmission(_accumulatedSpeech, isFinalResult: true);
+          _scheduleUtteranceSubmission(_accumulatedSpeech, isFinalResult: false, preserveLongerDeadline: true);
           if (_consecutiveSpeechAborts < 2) {
             _scheduleListeningRestart(delayMs: 180);
           }
@@ -1633,6 +1654,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     _isProcessing = true;
     _isListening = false;
     _silenceTimer?.cancel();
+    _silenceDeadline = null;
     _proactiveNudgeTimer?.cancel();
     _userSpeechTurnsCount++;
     final wordsInUtterance = cleanUtterance.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
@@ -1777,20 +1799,23 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
           }
         }
 
-        if (correction.hasCorrection && _geminiService.drillModeEnabled && correction.targetPhrase.isNotEmpty) {
+        final resolvedDrillTarget = correction.targetPhrase.trim().isNotEmpty
+            ? correction.targetPhrase.trim()
+            : correction.correction.trim();
+        if (correction.hasCorrection && _geminiService.drillModeEnabled && resolvedDrillTarget.isNotEmpty) {
           final bundle = LanguagePack20.resolve(widget.topic.language);
-          final String drillPrompt = bundle.drillPromptTemplate(correction.targetPhrase);
+          final String drillPrompt = bundle.drillPromptTemplate(resolvedDrillTarget);
 
           // Use the pure native spoken reply generated by Gemini
           String drillSpoken = correction.spokenReply.trim();
           if (drillSpoken.isEmpty) {
-            drillSpoken = bundle.correctionPromptTemplate(correction.targetPhrase);
+            drillSpoken = bundle.correctionPromptTemplate(resolvedDrillTarget);
           }
 
           setState(() {
             _activeCorrection = correction;
             _isDrillMode = true;
-            _targetPhraseToRepeat = correction.targetPhrase;
+            _targetPhraseToRepeat = resolvedDrillTarget;
             _nextScenarioQuestion = correction.nextQuestion.isNotEmpty
                 ? correction.nextQuestion
                 : bundle.defaultFollowUpQuestion;
@@ -1806,8 +1831,15 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
           });
 
           // COMBINE SPOKEN REPLY & NEXT QUESTION
-          // Ensures the bot NEVER just makes a comment, but ALWAYS asks the next question!
+          // Ensures the bot NEVER just makes a comment, but ALWAYS speaks correction + next question!
           String fullReply = correction.spokenReply.trim();
+          if (correction.hasCorrection && resolvedDrillTarget.isNotEmpty) {
+            final needle = resolvedDrillTarget.toLowerCase();
+            if (!fullReply.toLowerCase().contains(needle)) {
+              fullReply = LanguagePack20.resolve(widget.topic.language)
+                  .correctionPromptTemplate(resolvedDrillTarget);
+            }
+          }
           final nextQ = correction.nextQuestion.trim();
 
           if (nextQ.isNotEmpty &&
@@ -4791,6 +4823,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
                         onPressed: () async {
                           if (_userSpeech.trim().isNotEmpty && !_isProcessing) {
                             _silenceTimer?.cancel();
+                            _silenceDeadline = null;
                             final textToSubmit = _userSpeech.trim();
                             _accumulatedSpeech = '';
                             _handleUserUtterance(textToSubmit);

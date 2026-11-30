@@ -842,296 +842,225 @@ class LanguagePack20 {
     return target[_rand.nextInt(target.length)];
   }
 
-  /// Comprehensive Offline Grammar & Politeness Detector across Languages
+  /// Evaluates a list of regex-based grammar rules uniformly against [text].
+  static OfflineGrammarMatch? _matchRegexRules(
+    String text,
+    List<({RegExp rx, String orig, String corr, String exp, String? target})> rules,
+  ) {
+    for (final r in rules) {
+      if (r.rx.hasMatch(text)) {
+        return OfflineGrammarMatch(
+          hasCorrection: true,
+          original: r.orig,
+          correction: r.corr,
+          explanation: r.exp,
+          targetPhrase: r.target ?? r.corr,
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Trailing words/particles across all 20 languages indicating the speaker is still mid-sentence.
+  static final Map<String, Set<String>> _incompleteTrailingWords = {
+    'en': {
+      'like', 'to', 'the', 'a', 'an', 'is', 'are', 'was', 'were', 'am', 'be',
+      'want', 'need', 'have', 'has', 'had', 'can', 'could', 'would', 'should',
+      'will', 'shall', 'may', 'might', 'because', 'but', 'and', 'or', 'so', 'if',
+      'when', 'that', 'which', 'who', 'what', 'where', 'how', 'for', 'of', 'in',
+      'on', 'at', 'with', 'from', 'by', 'as', 'into', 'about', 'my', 'your',
+      'his', 'her', 'our', 'their', 'this', 'these', 'those', 'very', 'really',
+      'think', 'say', 'then', 'while',
+    },
+    'si': {'සහ', 'නමුත්', 'නිසා', 'මම', 'මගේ', 'ඔයා', 'එතකොට', 'ඒක', 'ගැන', 'වගේ', 'කියලා', 'හින්දා', 'එක්ක'},
+    'ta': {'மற்றும்', 'ஆனால்', 'ஏனென்றால்', 'நான்', 'என்', 'அந்த', 'இந்த', 'பற்றி', 'கூட', 'அப்போது'},
+    'hi': {'और', 'लेकिन', 'क्योंकि', 'मैं', 'मेरा', 'मेरी', 'वह', 'यह', 'कि', 'तो', 'से', 'में', 'पर', 'को', 'के'},
+    'fr': {'et', 'mais', 'parce', 'que', 'je', 'un', 'une', 'le', 'la', 'les', 'de', 'du', 'des', 'à', 'avec', 'pour', 'dans', 'mon', 'ma'},
+    'es': {'y', 'pero', 'porque', 'yo', 'el', 'la', 'los', 'las', 'un', 'una', 'de', 'del', 'en', 'con', 'para', 'que', 'mi', 'cuando'},
+    'de': {'und', 'aber', 'weil', 'ich', 'der', 'die', 'das', 'ein', 'eine', 'mit', 'für', 'in', 'zu', 'von', 'dass', 'wenn'},
+    'it': {'e', 'ma', 'perché', 'io', 'il', 'la', 'lo', 'un', 'una', 'di', 'con', 'per', 'in', 'che', 'quando'},
+    'pt': {'e', 'mas', 'porque', 'eu', 'o', 'a', 'um', 'uma', 'de', 'do', 'da', 'em', 'com', 'para', 'que', 'quando'},
+    'nl': {'en', 'maar', 'omdat', 'ik', 'de', 'het', 'een', 'van', 'met', 'voor', 'in', 'dat', 'als'},
+    'sv': {'och', 'men', 'eftersom', 'jag', 'en', 'ett', 'den', 'det', 'med', 'för', 'i', 'att', 'när'},
+    'tr': {'ve', 'ama', 'çünkü', 'ben', 'bir', 'bu', 'ile', 'için', 'gibi', 'eğer'},
+    'id': {'dan', 'tapi', 'tetapi', 'karena', 'saya', 'aku', 'yang', 'di', 'ke', 'dari', 'untuk', 'dengan'},
+    'vi': {'và', 'nhưng', 'vì', 'tôi', 'là', 'của', 'ở', 'cho', 'với', 'nếu', 'khi'},
+    'ar': {'و', 'لكن', 'لأن', 'أنا', 'في', 'من', 'إلى', 'على', 'عن', 'مع', 'أن'},
+    'ru': {'и', 'но', 'потому', 'что', 'я', 'в', 'на', 'с', 'для', 'как', 'если', 'когда'},
+  };
+
+  static final RegExp _cjkTrailingParticleRx = RegExp(r'(は|が|を|に|で|と|も|から|けど|ので|を|은|는|이|가|을|를|에서|고|면|的|了|和|因为|但是|が|ว่า|และ|แต่|เพราะ)$');
+
+  /// Returns true if [text] clearly ends mid-clause in [targetLanguage] (connector/particle/conjunction).
+  static bool endsWithIncompleteConnector(String text, String targetLanguage) {
+    final bundle = resolve(targetLanguage);
+    final trimmed = text.trim().toLowerCase();
+    if (trimmed.isEmpty) return false;
+    if (_cjkTrailingParticleRx.hasMatch(trimmed)) return true;
+    final words = trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return false;
+    final pool = _incompleteTrailingWords[bundle.code] ?? _incompleteTrailingWords['en']!;
+    return pool.contains(words.last);
+  }
+
+  /// Comprehensive Offline Grammar & Politeness Detector across all 20 Languages.
   static OfflineGrammarMatch detectGrammarMistake(String spokenText, String targetLanguage) {
     final bundle = resolve(targetLanguage);
-    final lower = spokenText.toLowerCase().trim();
+    final trimmed = spokenText.trim();
+    final lower = trimmed.toLowerCase();
+    if (trimmed.isEmpty) return const OfflineGrammarMatch(hasCorrection: false);
 
     if (bundle.code == 'en') {
-      final rules = <Map<String, dynamic>>[
-        {'rx': RegExp(r'\bi am agree\b'), 'o': 'I am agree', 'c': 'I agree', 'e': "'Agree' is a verb, so never use 'am' before it."},
-        {'rx': RegExp(r"\b(he|she|it)\s+don'?t\b"), 'o': "he/she don't", 'c': "he/she doesn't", 'e': "Use 'doesn't' with singular third-person subjects (he, she, it)."},
-        {'rx': RegExp(r'\b(he|she|it)\s+have\b'), 'o': 'he/she have', 'c': 'he/she has', 'e': "Use 'has' instead of 'have' with he, she, or it."},
-        {'rx': RegExp(r"\bdidn'?t\s+(went|came|saw|ate|did|bought|got)\b"), 'o': "didn't + past verb", 'c': "didn't go", 'e': "After 'didn't', always use the base verb form (e.g., 'didn't go')."},
-        {'rx': RegExp(r'\bmore\s+(better|faster|easier|cheaper|bigger)\b'), 'o': 'more better', 'c': 'much better', 'e': "Avoid double comparatives; say 'much better' instead of 'more better'."},
-        {'rx': RegExp(r'\byesterday\s+i\s+go\b|\bi\s+go\b.*\byesterday\b'), 'o': 'go yesterday', 'c': 'went yesterday', 'e': "Use the past tense verb 'went' when talking about yesterday."},
-        {'rx': RegExp(r'\bi\s+am\s+(live|work|like|want|know)\b'), 'o': 'I am + base verb', 'c': 'I live / I work', 'e': "For habits and states, use simple present 'I live' rather than 'I am live'."},
-        {'rx': RegExp(r'\bwant\s+(order|eat|go|buy|ask|speak)\b'), 'o': 'want + verb', 'c': 'want to order', 'e': "Always place 'to' between 'want' and another verb."},
-        {'rx': RegExp(r'\bdiscuss\s+about\b'), 'o': 'discuss about', 'c': 'discuss', 'e': "'Discuss' already includes 'about', so say 'discuss the topic'."},
-        {'rx': RegExp(r'\bsince\s+\d+\s+(years|months|days|hours)\b'), 'o': 'since X years', 'c': 'for X years', 'e': "Use 'for' for durations of time, and 'since' for a starting point."},
-        {'rx': RegExp(r'\bmarried\s+with\b'), 'o': 'married with', 'c': 'married to', 'e': "In English, we say 'married to someone', not 'married with'."},
-        {'rx': RegExp(r'\blisten\s+music\b'), 'o': 'listen music', 'c': 'listen to music', 'e': "The verb 'listen' requires the preposition 'to' before an object."},
-        {'rx': RegExp(r'\bdepend\s+of\b'), 'o': 'depend of', 'c': 'depend on', 'e': "In English, the verb 'depend' is always followed by 'on'."},
-        {'rx': RegExp(r'\bexplain\s+me\b'), 'o': 'explain me', 'c': 'explain to me', 'e': "Say 'explain to me', not 'explain me'."},
-        {'rx': RegExp(r'\b(informations|advices|furnitures)\b'), 'o': 'informations / advices', 'c': 'information / advice', 'e': 'These are uncountable nouns in English and do not take a plural s.'},
-        {'rx': RegExp(r'\bmuch\s+peoples?\b|\bmany\s+persons\b'), 'o': 'much people / many persons', 'c': 'many people', 'e': "'People' is plural and pairs with 'many', not 'much'."},
-        {'rx': RegExp(r'\bme\s+want\b'), 'o': 'me want', 'c': 'I would like', 'e': "Use subject pronoun 'I' (not 'me') as the subject."},
-        {'rx': RegExp(r'\bi\s+(like|want|need)\s+to\s+that\b'), 'o': 'I want/like to that', 'c': 'I would like to do that', 'e': "Add an action verb like 'do' after 'to', or say 'I want that'."},
-        {'rx': RegExp(r'\bmy\s+name\s+(?!is\b|was\b)[a-z]+\b', caseSensitive: false), 'o': 'my name [Name]', 'c': 'my name is ...', 'e': "Include the linking verb 'is' after 'my name'."},
-        {'rx': RegExp(r'\bwhat\s+you\s+(want|do|doing|say|mean|like|need)\b'), 'o': 'what you ...', 'c': 'what do you ... / what are you ...', 'e': "Questions in English need an auxiliary verb ('do' or 'are') after 'what'."},
-        {'rx': RegExp(r'\bhow\s+much\s+it\s+cost\b'), 'o': 'how much it cost', 'c': 'how much does it cost', 'e': "Use 'does' in questions with 'it': 'How much does it cost?'."},
-        {'rx': RegExp(r'\bi\s+(am\s+)?have\s+\d+\s+years?\b'), 'o': 'I have ... years', 'c': 'I am ... years old', 'e': "In English, use 'am' + 'years old' for age, never 'have'."},
-        {'rx': RegExp(r'\bi\s+no\s+(understand|know|like|want|have)\b'), 'o': 'I no understand/know', 'c': "I don't understand / don't know", 'e': "Use 'don't' before verbs in negative English sentences."},
-        {'rx': RegExp(r'\b(i|we|they)\s+going\s+to\b'), 'o': 'I/we going to', 'c': 'I am / we are going to', 'e': "Pair '-ing' verbs with 'am' or 'are' (e.g., 'I am going to')."},
-        {'rx': RegExp(r'\bwhat\s+(do|does|did)\s+(you|he|she|they|we)\s+[a-z]+ing\b'), 'o': 'what do you ...-ing', 'c': 'what are you ...-ing?', 'e': "Form continuous questions with 'are' + '-ing' ('What are you asking about?'), not 'do'."},
-        {'rx': RegExp(r'\bgo(ing)?\s+to\s+the\s+(school|bed|work|college|university)\b'), 'o': 'go to the school/work', 'c': 'go to school / go to work', 'e': "Drop 'the' before 'school', 'work', or 'bed' for regular attendance."},
-        {'rx': RegExp(r'\b(near|close)\s+with\s+(my|the|his|her|their|our|a)\b'), 'o': 'near with ...', 'c': 'near ... / close to ...', 'e': "Use 'near' directly without 'with', or say 'close to'."},
-        {'rx': RegExp(r'\bwhat\s+do\s+you\s+think\s+about\s+what\s+(are\s+)?you\b'), 'o': 'what do you think about what are you...', 'c': 'Could you clarify what you are asking?', 'e': "Keep one clear question clause per sentence instead of nesting 'what... what...'."},
-        {'rx': RegExp(r'^(what|why|how|where|who|when)\??$'), 'o': spokenText.trim(), 'c': 'Could you explain what you mean?', 'e': 'Expand single-word question prompts into a polite full sentence.'},
+      final rules = <({RegExp rx, String orig, String corr, String exp, String? target})>[
+        (rx: RegExp(r'\b(i|you|we|they)\s+(like|want|need|love|hate)\s+to\s+(that|this|it)\b'), orig: trimmed, corr: "I'd like to do that", exp: "After 'like/want to', add an action verb like 'do' (say \"I'd like to do that\").", target: "I'd like to do that"),
+        (rx: RegExp(r'\b(i am|i\x27m|we are|he is|she is|they are|you are)\s+(agree|understand|know|want|need|like|live|work)\b'), orig: 'am/is/are + verb', corr: 'I agree / I live', exp: "Action/state verbs like 'agree' or 'live' don't take 'am/is/are' before them in simple present.", target: 'I agree with you'),
+        (rx: RegExp(r'\bi\s+was\s+(very\s+)?enjoy\b|\bwas\s+very\s+enjoy\b'), orig: 'I was enjoy', corr: 'I really enjoyed', exp: "'Enjoy' uses past tense '-ed' ('I really enjoyed'), never 'was enjoy'.", target: 'I really enjoyed it'),
+        (rx: RegExp(r"\b(he|she|it)\s+don'?t\b"), orig: "he/she don't", corr: "he/she doesn't", exp: "Use 'doesn't' with singular third-person subjects (he, she, it).", target: "he doesn't know"),
+        (rx: RegExp(r'\b(he|she|it)\s+have\b'), orig: 'he/she have', corr: 'he/she has', exp: "Use 'has' instead of 'have' with he, she, or it.", target: 'she has one'),
+        (rx: RegExp(r'\b(he|she|it)\s+(go|like|want|need|work|live|make|say|think|know)\b'), orig: 'he/she + base verb', corr: 'he/she + verb-s (e.g. goes / likes)', exp: "Add '-s' or '-es' to verbs after he, she, or it in simple present.", target: 'he likes it'),
+        (rx: RegExp(r'\b(they|we|you)\s+(is|was|has)\b|\bi\s+(is|are|has)\b'), orig: 'subject-verb mismatch', corr: 'I am / you were / they are', exp: "Match the verb to the subject: 'I am/have', 'you/we/they are/were/have'.", target: 'they are ready'),
+        (rx: RegExp(r'\bthere\s+is\s+(many|several|two|three|four|five|a lot of)\b'), orig: 'there is + plural', corr: 'there are many ...', exp: "Use 'there are' before plural nouns or 'many'.", target: 'there are many'),
+        (rx: RegExp(r"\bdidn'?t\s+(went|came|saw|ate|did|bought|got|made|took|had)\b"), orig: "didn't + past verb", corr: "didn't go / didn't see", exp: "After 'didn't', always use the base verb form (e.g., 'didn't go').", target: "I didn't go"),
+        (rx: RegExp(r"\bdoesn'?t\s+(goes|likes|wants|needs|works|has|does)\b"), orig: "doesn't + verb-s", corr: "doesn't go / doesn't like", exp: "After 'doesn't', drop '-s' and use the base verb.", target: "it doesn't work"),
+        (rx: RegExp(r'\b(can|could|will|would|should|must|might)\s+to\s+[a-z]+\b'), orig: 'modal + to + verb', corr: 'can / should + base verb (without to)', exp: "Never put 'to' directly after modal verbs like 'can', 'should', or 'must'.", target: 'I can do it'),
+        (rx: RegExp(r'\bmore\s+(better|faster|easier|cheaper|bigger|good|bad)\b'), orig: 'more better', corr: 'much better', exp: "Avoid 'more' before short/irregular comparatives; say 'much better' or 'faster'.", target: 'That is much better'),
+        (rx: RegExp(r'\b(yesterday|last\s+(?:week|night|month|year))\b.*\b(i|we|he|she|they)\s+(go|come|see|eat|buy|take|get|make|have|do)\b|\b(i|we|he|she|they)\s+(go|come|see|eat|buy|take|get)\b.*\byesterday\b'), orig: 'present verb with yesterday', corr: 'went / came / saw yesterday', exp: "Use past tense ('went', 'saw', 'ate', 'did') for finished past time like yesterday.", target: 'Yesterday I went there'),
+        (rx: RegExp(r'\b(i|he|she|it|we|they)\s+(very|really|so)\s+(good|happy|tired|busy|sorry|excited|hungry|late|ready|sad)\b'), orig: 'missing be-verb before adjective', corr: 'I am very ... / It is very ...', exp: "English adjectives need a linking verb ('am', 'is', or 'are') before them.", target: 'I am very happy'),
+        (rx: RegExp(r'\b(i|we|they)\s+from\s+[a-z]+\b'), orig: 'I/we from ...', corr: 'I am from ... / We are from ...', exp: "Include 'am' or 'are' before 'from'.", target: 'I am from Sri Lanka'),
+        (rx: RegExp(r'\bwant\s+(order|eat|go|buy|ask|speak|see|meet|visit)\b'), orig: 'want + verb', corr: 'want to order / go', exp: "Always place 'to' between 'want' and another verb.", target: 'I want to go'),
+        (rx: RegExp(r'\blook(ing)?\s+forward\s+to\s+(meet|see|hear|work|go|visit)\b'), orig: 'look forward to + base verb', corr: 'looking forward to meeting', exp: "Use verb + '-ing' after 'looking forward to'.", target: 'looking forward to meeting you'),
+        (rx: RegExp(r'\bdiscuss\s+about\b'), orig: 'discuss about', corr: 'discuss', exp: "'Discuss' already includes 'about', so say 'discuss the topic'.", target: "let's discuss it"),
+        (rx: RegExp(r'\bsince\s+\d+\s+(years|months|days|hours)\b'), orig: 'since X years', corr: 'for X years', exp: "Use 'for' for durations of time, and 'since' for a starting point.", target: 'for two years'),
+        (rx: RegExp(r'\bmarried\s+with\b'), orig: 'married with', corr: 'married to', exp: "In English, we say 'married to someone', not 'married with'.", target: 'married to'),
+        (rx: RegExp(r'\blisten\s+music\b'), orig: 'listen music', corr: 'listen to music', exp: "The verb 'listen' requires the preposition 'to' before an object.", target: 'listen to music'),
+        (rx: RegExp(r'\bdepend\s+of\b'), orig: 'depend of', corr: 'depend on', exp: "In English, 'depend' is followed by 'on'.", target: 'It depends on you'),
+        (rx: RegExp(r'\bexplain\s+(me|us|him|her)\b'), orig: 'explain me', corr: 'explain it to me', exp: "Say 'explain it to me', not 'explain me'.", target: 'explain it to me'),
+        (rx: RegExp(r'\b(informations|advices|furnitures|luggages|baggages|equipments)\b'), orig: 'uncountable plural (-s)', corr: 'information / advice / luggage', exp: 'These nouns are uncountable in English and do not take a plural -s.', target: 'more information'),
+        (rx: RegExp(r'\bmuch\s+peoples?\b|\bmany\s+persons\b|\bmany\s+(money|water|time)\b|\bmuch\s+(books|friends|cars)\b'), orig: 'much/many mismatch', corr: 'many people / much time', exp: "Use 'many' with countable plurals (people, books) and 'much' with uncountables (time, money).", target: 'many people'),
+        (rx: RegExp(r'\bme\s+(want|like|go|think|have)\b'), orig: 'me + verb', corr: 'I would like / I think', exp: "Use subject pronoun 'I' (not 'me') before a verb.", target: 'I would like that'),
+        (rx: RegExp(r'\bmy\s+name\s+(?!is\b|was\b)[a-z]+\b'), orig: 'my name [Name]', corr: 'my name is ...', exp: "Include the linking verb 'is' after 'my name'.", target: 'My name is ...'),
+        (rx: RegExp(r'\bwhat\s+you\s+(want|do|doing|say|mean|like|need|think)\b'), orig: 'what you ...', corr: 'what do you ... / what are you ...', exp: "Questions in English need an auxiliary verb ('do' or 'are') after 'what'.", target: 'What do you think?'),
+        (rx: RegExp(r'\bhow\s+much\s+it\s+cost\b'), orig: 'how much it cost', corr: 'how much does it cost', exp: "Use 'does' in questions with 'it': 'How much does it cost?'.", target: 'How much does it cost?'),
+        (rx: RegExp(r'\bi\s+(am\s+)?have\s+\d+\s+years?\b'), orig: 'I have ... years', corr: 'I am ... years old', exp: "In English, use 'am' + 'years old' for age, never 'have'.", target: 'I am twenty years old'),
+        (rx: RegExp(r'\bi\s+no\s+(understand|know|like|want|have|think|go)\b'), orig: 'I no + verb', corr: "I don't understand / don't like", exp: "Use 'don't' before verbs in negative English sentences.", target: "I don't understand"),
+        (rx: RegExp(r'\b(i|we|they)\s+going\s+to\b'), orig: 'I/we going to', corr: 'I am / we are going to', exp: "Pair '-ing' verbs with 'am' or 'are' (e.g., 'I am going to').", target: 'I am going to try'),
+        (rx: RegExp(r'\bwhat\s+(do|does|did)\s+(you|he|she|they|we)\s+[a-z]+ing\b'), orig: 'what do you ...-ing', corr: 'what are you ...-ing?', exp: "Form continuous questions with 'are' + '-ing', not 'do'.", target: 'What are you doing?'),
+        (rx: RegExp(r'\bgo(ing)?\s+to\s+the\s+(school|bed|work|college|university)\b'), orig: 'go to the school/work', corr: 'go to school / go to work', exp: "Drop 'the' before 'school', 'work', or 'bed' for regular attendance.", target: 'go to school'),
+        (rx: RegExp(r'\ba\s+(apple|orange|umbrella|egg|hour|elephant|example|idea|answer)\b'), orig: 'a + vowel sound', corr: 'an apple / an idea / an hour', exp: "Use 'an' instead of 'a' before words starting with a vowel sound.", target: 'an interesting idea'),
+        (rx: RegExp(r'\b(two|three|four|five|many)\s+(child|person|man|woman|foot|tooth)\b'), orig: 'irregular plural mismatch', corr: 'two children / many people', exp: "Remember irregular English plurals like 'children', 'people', 'men', and 'women'.", target: 'many people'),
+        (rx: RegExp(r'^(what|why|how|where|who|when)\??$'), orig: trimmed, corr: 'Could you explain what you mean?', exp: 'Expand single-word question prompts into a polite full sentence.', target: 'Could you tell me more?'),
       ];
-      for (final r in rules) {
-        if ((r['rx'] as RegExp).hasMatch(lower)) {
-          return OfflineGrammarMatch(
-            hasCorrection: true,
-            original: r['o'] as String,
-            correction: r['c'] as String,
-            explanation: r['e'] as String,
-            targetPhrase: r['c'] as String,
-          );
-        }
-      }
-    } else if (bundle.code == 'fr') {
-      final rules = <Map<String, dynamic>>[
-        {'rx': RegExp(r'\bje\s+veux\s+(un|une|du|de|le|la)\b'), 'o': 'je veux ...', 'c': 'je voudrais ...', 'e': "En français poli, on dit 'Je voudrais...' plutôt que 'Je veux...'."},
-        {'rx': RegExp(r'\bje\s+suis\s+\d+\s+ans?\b'), 'o': 'je suis ... ans', 'c': "j'ai ... ans", 'e': "En français, on utilise le verbe 'avoir' pour l'âge (j'ai 20 ans)."},
-        {'rx': RegExp(r'\bje\s+suis\s+(faim|soif|chaud|froid)\b'), 'o': 'je suis faim/soif', 'c': "j'ai faim / j'ai soif", 'e': "On utilise 'avoir' : j'ai faim, j'ai soif."},
-        {'rx': RegExp(r'\bbeaucoup\s+des\b'), 'o': 'beaucoup des', 'c': 'beaucoup de', 'e': "Après 'beaucoup', on utilise toujours 'de' sans article."},
-      ];
-      for (final r in rules) {
-        if ((r['rx'] as RegExp).hasMatch(lower)) {
-          return OfflineGrammarMatch(
-            hasCorrection: true,
-            original: r['o'] as String,
-            correction: r['c'] as String,
-            explanation: r['e'] as String,
-            targetPhrase: r['c'] as String,
-          );
-        }
-      }
-    } else if (bundle.code == 'es') {
-      final rules = <Map<String, dynamic>>[
-        {'rx': RegExp(r'\b(yo\s+)?soy\s+\d+\s+años?\b'), 'o': 'soy ... años', 'c': 'tengo ... años', 'e': "En español se usa 'tener' para la edad (tengo 20 años)."},
-        {'rx': RegExp(r'\b(yo\s+)?gusto\b|\bme\s+gusto\b'), 'o': 'me gusto', 'c': 'me gusta', 'e': "Con el verbo gustar se dice 'me gusta'."},
-        {'rx': RegExp(r'\bla\s+problema\b|\bla\s+día\b'), 'o': 'la problema / la día', 'c': 'el problema / el día', 'e': "'Problema' y 'día' son sustantivos masculinos."},
-      ];
-      for (final r in rules) {
-        if ((r['rx'] as RegExp).hasMatch(lower)) {
-          return OfflineGrammarMatch(
-            hasCorrection: true,
-            original: r['o'] as String,
-            correction: r['c'] as String,
-            explanation: r['e'] as String,
-            targetPhrase: r['c'] as String,
-          );
-        }
-      }
-    } else if (bundle.code == 'de') {
-      if (RegExp(r'\bich\s+habe\s+\d+\s+jahre\b').hasMatch(lower)) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'ich habe ... Jahre',
-          correction: 'ich bin ... Jahre alt',
-          explanation: "Auf Deutsch benutzt man 'sein' für das Alter.",
-          targetPhrase: 'ich bin 20 Jahre alt',
-        );
-      }
-      if (RegExp(r'\bich\s+will\s+(bestellen|ein)\b').hasMatch(lower)) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'ich will ...',
-          correction: 'ich hätte gerne ...',
-          explanation: "Höflicher sagt man 'Ich hätte gerne...'.",
-          targetPhrase: 'Ich hätte gerne einen Kaffee',
-        );
-      }
-    } else if (bundle.code == 'it') {
-      if (RegExp(r'\bsono\s+\d+\s+anni\b').hasMatch(lower)) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'sono ... anni',
-          correction: 'ho ... anni',
-          explanation: "In italiano si usa 'avere' per l'età.",
-          targetPhrase: 'ho venti anni',
-        );
-      }
-    } else if (bundle.code == 'pt') {
-      if (RegExp(r'\b(eu\s+)?sou\s+\d+\s+anos?\b').hasMatch(lower)) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'eu sou ... anos',
-          correction: 'eu tenho ... anos',
-          explanation: "Em português usa-se o verbo 'ter' para idade (Eu tenho 20 anos).",
-          targetPhrase: 'Eu tenho vinte anos',
-        );
-      }
-      if (RegExp(r'\beu\s+gosto\s+(?!de\b|do\b|da\b|muito\b)[a-záéíóúãõç]+').hasMatch(lower)) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'eu gosto ...',
-          correction: 'eu gosto de ...',
-          explanation: "O verbo 'gostar' pede a preposição 'de' antes do substantivo (gosto de).",
-          targetPhrase: 'Eu gosto de viajar',
-        );
-      }
-    } else if (bundle.code == 'ja') {
-      if ((lower.contains('食べますでした') || lower.contains('行きますでした') || lower.contains('ますでした')) ||
-          ((lower.contains('tabeta') || lower.contains('食べた')) && !lower.contains('mashita') && !lower.contains('ました'))) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: '食べた / 〜ますでした',
-          correction: '食べました',
-          explanation: '丁寧な過去形は「〜ました」を使います。',
-          targetPhrase: '食べました',
-        );
-      }
-    } else if (bundle.code == 'ko') {
-      if ((lower.contains('bogo') || lower.contains('보고 싶어')) && !lower.contains('요')) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: '보고 싶어',
-          correction: '보고 싶어요',
-          explanation: "존댓말 '-요'를 붙이는 것이 자연스럽습니다.",
-          targetPhrase: '보고 싶어요',
-        );
-      }
-    } else if (bundle.code == 'zh') {
-      if (RegExp(r'我是\d+岁').hasMatch(spokenText)) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: '我是...岁',
-          correction: '我今年二十岁',
-          explanation: "在中文里说年龄时不需要加'是'，直接说'我二十岁'。",
-          targetPhrase: '我今年二十岁',
-        );
-      }
-      if (spokenText.contains('昨天我去') && !spokenText.contains('了')) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: '昨天我去...',
-          correction: '我昨天去了',
-          explanation: "表达昨天做过的事通常在动词后面加上'了'。",
-          targetPhrase: '我昨天去了',
-        );
-      }
-    } else if (bundle.code == 'hi') {
-      if (spokenText.contains('मेरे को') || spokenText.contains('तेरे को')) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'मेरे को',
-          correction: 'मुझे',
-          explanation: "शुद्ध और स्वाभाविक हिंदी में 'मेरे को' की जगह 'मुझे' का उपयोग करें।",
-          targetPhrase: 'मुझे यह पसंद है',
-        );
-      }
-    } else if (bundle.code == 'ta') {
-      if (spokenText.contains('நேற்று') && (spokenText.contains('போறேன்') || spokenText.contains('போகிறேன்'))) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'நேற்று போகிறேன்',
-          correction: 'நான் நேற்று சென்றேன்',
-          explanation: "'நேற்று' கூறும்போது 'சென்றேன் / போனேன்' என்று சொல்ல வேண்டும்.",
-          targetPhrase: 'நான் நேற்று சென்றேன்',
-        );
-      }
-    } else if (bundle.code == 'si') {
-      if (spokenText.contains('ඊයේ') && (spokenText.contains('යනවා') || spokenText.contains('එනවා'))) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'මම ඊයේ යනවා',
-          correction: 'මම ඊයේ ගියා',
-          explanation: "'ඊයේ' ගැන කියද්දී අතීත කාලය ('ගියා' / 'ආවා') භාවිතා කරන්න.",
-          targetPhrase: 'මම ඊයේ ගියා',
-        );
-      }
-      if (spokenText.contains('මට පුළුවන් නෑ')) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'මට පුළුවන් නෑ',
-          correction: 'මට බැහැ',
-          explanation: "නොහැකියාව කියද්දී 'මට බැහැ' කියන්න.",
-          targetPhrase: 'මට කරන්න බැහැ',
-        );
-      }
-    } else if (bundle.code == 'ar') {
-      if (spokenText.contains('أمس') && (spokenText.contains('أذهب') || spokenText.contains('أروح'))) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'أذهب أمس',
-          correction: 'ذهبتُ أمس',
-          explanation: "عند التحدث عن 'أمس' نستخدم الفعل الماضي مثل 'ذهبتُ أمس'.",
-          targetPhrase: 'ذهبتُ أمس',
-        );
-      }
-    } else if (bundle.code == 'ru') {
-      if (lower.contains('вчера') && (lower.contains('я иду') || lower.contains('еду'))) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'вчера я иду',
-          correction: 'вчера я ходил',
-          explanation: "Со словом 'вчера' используйте прошедшее время: 'я ходил'.",
-          targetPhrase: 'вчера я ходил',
-        );
-      }
-    } else if (bundle.code == 'tr') {
-      if (lower.contains('dün') && (lower.contains('gidiyorum') || lower.contains('geliyorum'))) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'dün gidiyorum',
-          correction: 'dün gittim',
-          explanation: "'Dün' ile geçmiş zaman eki kullanılır: 'dün gittim'.",
-          targetPhrase: 'dün gittim',
-        );
-      }
-    } else if (bundle.code == 'nl') {
-      if (RegExp(r'\bik\s+heb\s+\d+\s+jaar\b').hasMatch(lower)) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'ik heb ... jaar',
-          correction: 'ik ben ... jaar oud',
-          explanation: "In het Nederlands gebruik je 'zijn' voor leeftijd.",
-          targetPhrase: 'Ik ben twintig jaar',
-        );
-      }
-    } else if (bundle.code == 'sv') {
-      if (RegExp(r'\bjag\s+har\s+\d+\s+år\b').hasMatch(lower)) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'jag har ... år',
-          correction: 'jag är ... år',
-          explanation: "På svenska säger man 'Jag är 20 år'.",
-          targetPhrase: 'Jag är tjugo år',
-        );
-      }
-    } else if (bundle.code == 'id') {
-      if (lower.contains('kemarin') && lower.contains('akan')) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'kemarin saya akan',
-          correction: 'kemarin saya sudah',
-          explanation: "Untuk waktu lampau ('kemarin'), gunakan 'sudah' bukan 'akan'.",
-          targetPhrase: 'kemarin saya sudah pergi',
-        );
-      }
-    } else if (bundle.code == 'th') {
-      if (spokenText.contains('เมื่อวาน') && spokenText.contains('จะไป')) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'เมื่อวานจะไป',
-          correction: 'เมื่อวานฉันไปมาแล้ว',
-          explanation: "สำหรับอดีต ('เมื่อวาน') ให้ใช้ 'ไปมาแล้ว' แทน 'จะไป'",
-          targetPhrase: 'เมื่อวานฉันไปมาแล้ว',
-        );
-      }
-    } else if (bundle.code == 'vi') {
-      if (lower.contains('hôm qua') && lower.contains('sẽ')) {
-        return const OfflineGrammarMatch(
-          hasCorrection: true,
-          original: 'hôm qua tôi sẽ',
-          correction: 'hôm qua tôi đã',
-          explanation: "Với 'hôm qua', hãy dùng thì quá khứ 'đã' thay cho 'sẽ'.",
-          targetPhrase: 'hôm qua tôi đã đi',
-        );
-      }
+      return _matchRegexRules(lower, rules) ?? const OfflineGrammarMatch(hasCorrection: false);
+    }
+
+    final nonEnRules = <String, List<({RegExp rx, String orig, String corr, String exp, String? target})>>{
+      'si': [
+        (rx: RegExp(r'(ඊයේ|පෙරේදා|ගිය සතියේ).*(යනවා|එනවා|කරනවා|කනවා|බොනවා|ගන්නවා|ලියනවා|බලනවා)'), orig: trimmed, corr: 'මම ඊයේ ගියා / කළා', exp: "'ඊයේ / ගිය සතියේ' ගැන කියද්දී අතීත කාලය ('ගියා / ආවා / කළා') භාවිතා කරන්න.", target: 'මම ඊයේ ගියා'),
+        (rx: RegExp(r'(හෙට|ලබන සතියේ).*(ගියා|ආවා|කළා|කෑවා|බිව්වා|ගත්තා)'), orig: trimmed, corr: 'මම හෙට යනවා / යන්නම්', exp: "'හෙට' ගැන කියද්දී අනාගත/වර්තමාන ක්‍රියා පදය ('යනවා / යන්නම්') භාවිතා කරන්න.", target: 'මම හෙට යන්නම්'),
+        (rx: RegExp(r'මට\s+පුළුවන්\s+නෑ|මම\s+පුළුවන්\s+නෑ|මම\s+බැහැ'), orig: 'මට පුළුවන් නෑ', corr: 'මට බැහැ', exp: "නොහැකියාව කියද්දී 'මට බැහැ' කියන ස්වභාවික රූපය භාවිතා කරන්න.", target: 'මට කරන්න බැහැ'),
+        (rx: RegExp(r'මට\s+(ගෙදර\s+|පාසල්\s+|වැඩට\s+)?යනවා|මට\s+එනවා|මම\s+ඕනේ'), orig: 'මට යනවා / මම ඕනේ', corr: 'මම යනවා / මට ඕනේ', exp: "'යනවා' සඳහා 'මම' සහ 'ඕනේ' සඳහා 'මට' යෙදීම නිවැරදියි.", target: 'මට ඒක ඕනේ'),
+        (rx: RegExp(r'මම\s+.+\s+යමු|මම\s+.+\s+කරමු|ඔහු\s+.+\s+ගියෙමි'), orig: 'කර්තෘ-ක්‍රියා නොගැලපීම', corr: 'අපි යමු / මම ගියා', exp: "කර්තෘ පදයට අනුව ක්‍රියා පදයේ වචනය ගැලපිය යුතුයි.", target: 'අපි හෙට යමු'),
+      ],
+      'ta': [
+        (rx: RegExp(r'(நேற்று|கடந்த வாரம்).*(போறேன்|போகிறேன்|வருகிறேன்|வரேன்|செய்கிறேன்|சாப்பிடுகிறேன்|பார்க்கிறேன்)'), orig: trimmed, corr: 'நான் நேற்று சென்றேன்', exp: "'நேற்று' என்று கூறும்போது இறந்தகால வினைச்சொல்லை ('சென்றேன் / வந்தேன்') பயன்படுத்த வேண்டும்.", target: 'நான் நேற்று சென்றேன்'),
+        (rx: RegExp(r'(நாளை|அடுத்த வாரம்).*(போனேன்|வந்தேன்|சென்றேன்|செய்தேன்|சாப்பிட்டேன்)'), orig: trimmed, corr: 'நான் நாளை போவேன்', exp: "'நாளை' பற்றிப் பேசும்போது எதிர்கால வினைச்சொல் ('போவேன் / வருவேன்') பயன்படுத்தவும்.", target: 'நான் நாளை போவேன்'),
+        (rx: RegExp(r'எனக்கு\s+தெரியும்\s+இல்லை|எனக்கு\s+பிடிக்கும்\s+இல்லை'), orig: 'தெரியும் இல்லை', corr: 'எனக்குத் தெரியாது / பிடிக்காது', exp: "தமிழில் எதிர்மறைக்கு 'தெரியாது / பிடிக்காது' எனச் சொல்ல வேண்டும்.", target: 'எனக்குத் தெரியாது'),
+        (rx: RegExp(r'நான்\s+.+\s+போகிறோம்|நாங்கள்\s+.+\s+போகிறேன்|அவர்\s+.+\s+போகிறேன்'), orig: 'எழுவாய்-பயனிலை பிழை', corr: 'நான் போகிறேன் / நாங்கள் போகிறோம்', exp: "எழுவாய்க்கு ஏற்ப வினைமுற்று அமைய வேண்டும் ('நான் -ஏன்', 'நாங்கள் -ஓம்').", target: 'நாங்கள் இன்று போகிறோம்'),
+      ],
+      'hi': [
+        (rx: RegExp(r'मेरे को|तेरे को'), orig: 'मेरे को / तेरे को', corr: 'मुझे / तुम्हें', exp: "स्वाभाविक हिंदी में 'मेरे को' की जगह 'मुझे' का उपयोग करें।", target: 'मुझे यह पसंद है'),
+        (rx: RegExp(r'कल\s+मैं\s+(जाता\s+हूँ|जा\s+रहा\s+हूँ|आता\s+हूँ|खाता\s+हूँ).*था?'), orig: 'कल मैं जाता हूँ', corr: 'कल मैं गया था', exp: "बीते हुए कल के लिए भूतकाल ('गया था / आया था') का प्रयोग करें।", target: 'कल मैं वहाँ गया था'),
+        (rx: RegExp(r'मैं\s+खाना\s+खाया|मैं\s+काम\s+किया|मैं\s+देखा'), orig: 'मैं किया (बिना ने)', corr: 'मैंने खाना खाया / मैंने काम किया', exp: "सकर्मक भूतकाल की क्रिया के साथ 'मैं' की जगह 'मैंने' का प्रयोग होता है।", target: 'मैंने खाना खाया'),
+        (rx: RegExp(r'हम\s+जाता\s+हूँ|तुम\s+जाता\s+है|वह\s+जाते\s+हैं\b'), orig: 'कर्ता-क्रिया असंगति', corr: 'मैं जाता हूँ / तुम जाते हो', exp: "कर्ता के अनुसार क्रिया का वचन और पुरुष मिलाएँ।", target: 'हम रोज़ अभ्यास करते हैं'),
+      ],
+      'fr': [
+        (rx: RegExp(r'\bje\s+veux\s+(un|une|du|de|le|la)\b'), orig: 'je veux ...', corr: 'je voudrais ...', exp: "En français poli, on dit 'Je voudrais...' plutôt que 'Je veux...'.", target: 'Je voudrais un café'),
+        (rx: RegExp(r'\bje\s+suis\s+\d+\s+ans?\b'), orig: 'je suis ... ans', corr: "j'ai ... ans", exp: "On utilise le verbe 'avoir' pour l'âge (j'ai 20 ans).", target: "J'ai vingt ans"),
+        (rx: RegExp(r'\bje\s+suis\s+(faim|soif|chaud|froid|peur)\b'), orig: 'je suis faim/soif', corr: "j'ai faim / j'ai soif", exp: "On utilise 'avoir' : j'ai faim, j'ai soif, j'ai chaud.", target: "J'ai très faim"),
+        (rx: RegExp(r'\bbeaucoup\s+des\b|\bun\s+peu\s+des\b'), orig: 'beaucoup des', corr: 'beaucoup de', exp: "Après 'beaucoup' ou 'un peu', on utilise toujours 'de' sans article.", target: 'beaucoup de temps'),
+        (rx: RegExp(r"(j'ai\s+allé|j'ai\s+alle|je\s+suis\s+mangé|hier\s+je\s+vais)"), orig: 'auxiliaire / temps incorrect', corr: 'je suis allé / hier je suis allé', exp: "Avec 'aller', on utilise l'auxiliaire 'être' au passé composé : je suis allé.", target: 'Hier je suis allé là-bas'),
+      ],
+      'es': [
+        (rx: RegExp(r'\b(yo\s+)?soy\s+\d+\s+años?\b'), orig: 'soy ... años', corr: 'tengo ... años', exp: "En español se usa 'tener' para la edad (tengo 20 años).", target: 'Tengo veinte años'),
+        (rx: RegExp(r'\b(yo\s+)?gusto\b|\bme\s+gusto\b'), orig: 'me gusto / gusto', corr: 'me gusta', exp: "Con el verbo gustar se dice 'me gusta'.", target: 'Me gusta mucho'),
+        (rx: RegExp(r'\bla\s+problema\b|\bla\s+día\b|\bla\s+mapa\b'), orig: 'la problema / la día', corr: 'el problema / el día', exp: "'Problema', 'día' y 'mapa' son sustantivos masculinos.", target: 'el problema'),
+        (rx: RegExp(r'\bayer\s+(yo\s+)?(voy|como|hago|tengo)\b'), orig: 'ayer + presente', corr: 'ayer fui / ayer comí', exp: "Con 'ayer' usa el pretérito perfecto simple ('fui', 'hice', 'comí').", target: 'Ayer fui al mercado'),
+        (rx: RegExp(r'\byo\s+es\b|\btú\s+soy\b|\bnosotros\s+va\b'), orig: 'concordancia verbal', corr: 'yo soy / nosotros vamos', exp: "Conjuga el verbo según la persona gramatical.", target: 'Nosotros vamos juntos'),
+      ],
+      'de': [
+        (rx: RegExp(r'\bich\s+habe\s+\d+\s+jahre\b'), orig: 'ich habe ... Jahre', corr: 'ich bin ... Jahre alt', exp: "Auf Deutsch benutzt man 'sein' für das Alter.", target: 'Ich bin zwanzig Jahre alt'),
+        (rx: RegExp(r'\bich\s+will\s+(bestellen|ein|eine|einen)\b'), orig: 'ich will ...', corr: 'ich hätte gerne ...', exp: "Höflicher sagt man 'Ich hätte gerne...'.", target: 'Ich hätte gerne einen Kaffee'),
+        (rx: RegExp(r'\bich\s+habe\s+gegangen\b|\bich\s+bin\s+gegessen\b'), orig: 'Hilfsverb Fehler', corr: 'ich bin gegangen / ich habe gegessen', exp: "Bewegungsverben wie 'gehen' bilden das Perfekt mit 'sein'.", target: 'Ich bin gestern gegangen'),
+        (rx: RegExp(r'\bgestern\s+ich\s+gehe\b|\bich\s+gehe\s+gestern\b'), orig: 'gestern + Präsens', corr: 'gestern bin ich gegangen', exp: "Für gestern nutzt man die Vergangenheit und Verb-Zweit-Stellung.", target: 'Gestern bin ich gegangen'),
+      ],
+      'it': [
+        (rx: RegExp(r'\bsono\s+\d+\s+anni\b'), orig: 'sono ... anni', corr: 'ho ... anni', exp: "In italiano si usa 'avere' per l'età.", target: 'Ho venti anni'),
+        (rx: RegExp(r'\bieri\s+(io\s+)?vado\b|\bio\s+ho\s+andato\b'), orig: 'ieri vado / ho andato', corr: 'ieri sono andato', exp: "Con 'andare' al passato prossimo si usa l'ausiliare 'essere'.", target: 'Ieri sono andato lì'),
+        (rx: RegExp(r'\bmi\s+piace\s+molti\b|\bio\s+piaccio\b'), orig: 'io piaccio / piace molti', corr: 'mi piace / mi piacciono', exp: "Usa 'mi piace' al singolare e 'mi piacciono' al plurale.", target: 'Mi piace molto'),
+      ],
+      'pt': [
+        (rx: RegExp(r'\b(eu\s+)?sou\s+\d+\s+anos?\b'), orig: 'eu sou ... anos', corr: 'eu tenho ... anos', exp: "Em português usa-se o verbo 'ter' para idade.", target: 'Eu tenho vinte anos'),
+        (rx: RegExp(r'\beu\s+gosto\s+(?!de\b|do\b|da\b|muito\b)[a-záéíóúãõç]+'), orig: 'eu gosto ...', corr: 'eu gosto de ...', exp: "O verbo 'gostar' pede a preposição 'de' antes do substantivo.", target: 'Eu gosto de viajar'),
+        (rx: RegExp(r'\bontem\s+(eu\s+)?vou\b|\beu\s+sabia\s+não\b'), orig: 'ontem vou', corr: 'ontem eu fui', exp: "Com 'ontem', use o pretérito perfeito ('fui', 'fiz', 'vi').", target: 'Ontem eu fui lá'),
+      ],
+      'ja': [
+        (rx: RegExp(r'(食べ|行き|見|し)ますでした|ますでした'), orig: '〜ますでした', corr: '食べました / 行きました', exp: '丁寧な過去形は「〜ました」を使います。', target: '食べました'),
+        (rx: RegExp(r'(tabeta|食べた)(?!.*(mashita|ました))', caseSensitive: false), orig: '食べた', corr: '食べました', exp: '丁寧な会話では「食べた」より「食べました」が自然です。', target: '食べました'),
+        (rx: RegExp(r'(綺麗|静か|元気|好き|有名)かった'), orig: 'な形容詞 + かった', corr: '綺麗でした / 静かでした', exp: 'な形容詞の過去形は「〜でした」を使います。', target: 'とても綺麗でした'),
+        (rx: RegExp(r'昨日.*(行きます|食べます|見ます|します)'), orig: '昨日 + 現在形', corr: '昨日行きました', exp: '「昨日」のことを話すときは過去形「〜ました」を使います。', target: '昨日行きました'),
+      ],
+      'ko': [
+        (rx: RegExp(r'(먹었요|갔요|했요|가았어요|오았어요)'), orig: '과거형 축약 오류', corr: '먹었어요 / 갔어요', exp: "올바른 과거 시제 어미('-았/었어요')를 사용하세요.", target: '어제 갔어요'),
+        (rx: RegExp(r'(어제|지난주).*(가요|먹어요|해요|봐요)'), orig: '어제 + 현재형', corr: '어제 갔어요 / 먹었어요', exp: "과거 시간 표현('어제')에는 '-았/었어요'를 씁니다.", target: '어제 친구를 만났어요'),
+        (rx: RegExp(r'보고\s*싶어(?!요)|가고\s*싶어(?!요)'), orig: '반말 어미', corr: '보고 싶어요 / 가고 싶어요', exp: "정중한 대화에서는 '-요'를 붙이는 것이 자연스럽습니다.", target: '정말 가고 싶어요'),
+      ],
+      'zh': [
+        (rx: RegExp(r'我是\d+岁'), orig: '我是...岁', corr: '我今年二十岁', exp: "在中文里说年龄时不需要加'是'，直接说'我二十岁'。", target: '我今年二十岁'),
+        (rx: RegExp(r'昨天我(去|吃|看|买)(?!.*了)'), orig: '昨天 + 动词 (缺了)', corr: '我昨天去了', exp: "表达昨天做过的事通常在动词后面加上'了'。", target: '我昨天去了'),
+        (rx: RegExp(r'我明天去了|我昨天要去'), orig: '时间词与体助词冲突', corr: '我明天要去 / 我昨天去了', exp: "'明天'配合将要做的事，'了'表示已经完成。", target: '我明天要去'),
+      ],
+      'ar': [
+        (rx: RegExp(r'أمس.*(أذهب|أروح|آكل|أشرب)'), orig: 'أمس + مضارع', corr: 'ذهبتُ أمس', exp: "عند التحدث عن 'أمس' نستخدم الفعل الماضي مثل 'ذهبتُ أمس'.", target: 'ذهبتُ أمس'),
+        (rx: RegExp(r'غداً.*(ذهبت|أكلت|شربت|جئت)'), orig: 'غداً + ماضي', corr: 'سأذهب غداً', exp: "عند التحدث عن 'غداً' نستخدم صيغة المستقبل 'سأذهب'.", target: 'سأذهب غداً'),
+        (rx: RegExp(r'أنا\s+يحب|أنا\s+يذهب|نحن\s+أحب'), orig: 'عدم تطابق الضمير', corr: 'أنا أحب / نحن نحب', exp: "يجب أن يطابق الفعل المضارع الضمير ('أنا أ...' و'نحن ن...').", target: 'أنا أحب هذا'),
+      ],
+      'ru': [
+        (rx: RegExp(r'вчера.*(я\s+иду|еду|делаю|смотрю)'), orig: 'вчера + настоящее время', corr: 'вчера я ходил', exp: "Со словом 'вчера' используйте прошедшее время.", target: 'Вчера я ходил туда'),
+        (rx: RegExp(r'завтра.*(ходил|делал|пошёл|купил)'), orig: 'завтра + прошедшее время', corr: 'завтра я пойду', exp: "Со словом 'завтра' используйте будущее время.", target: 'Завтра я пойду туда'),
+        (rx: RegExp(r'\bя\s+имею\s+\d+\s+лет\b'), orig: 'я имею ... лет', corr: 'мне двадцать лет', exp: "В русском языке для возраста говорят 'Мне ... лет'.", target: 'Мне двадцать лет'),
+      ],
+      'tr': [
+        (rx: RegExp(r'\bdün\b.*\b(gidiyorum|geliyorum|yapıyorum|yiyorum)\b'), orig: 'dün + şimdiki zaman', corr: 'dün gittim', exp: "'Dün' ile geçmiş zaman eki kullanılır: 'dün gittim'.", target: 'Dün gittim'),
+        (rx: RegExp(r'\byarın\b.*\b(gittim|geldim|yaptım)\b'), orig: 'yarın + geçmiş zaman', corr: 'yarın gideceğim', exp: "'Yarın' için gelecek zaman eki '-ecek/-acak' kullanılır.", target: 'Yarın gideceğim'),
+        (rx: RegExp(r'\bben\s+gidiyoruz\b|\bbiz\s+gidiyorum\b'), orig: 'özne-yüklem uyumsuzluğu', corr: 'ben gidiyorum / biz gidiyoruz', exp: "Şahıs ekini özneye göre uyumlu kullanın.", target: 'Biz gidiyoruz'),
+      ],
+      'nl': [
+        (rx: RegExp(r'\bik\s+heb\s+\d+\s+jaar\b'), orig: 'ik heb ... jaar', corr: 'ik ben ... jaar oud', exp: "In het Nederlands gebruik je 'zijn' voor leeftijd.", target: 'Ik ben twintig jaar oud'),
+        (rx: RegExp(r'\bgisteren\s+(ik\s+)?ga\b|\bik\s+ga\s+gisteren\b'), orig: 'gisteren + tegenwoordige tijd', corr: 'gisteren ging ik', exp: "Gebruik voor 'gisteren' de verleden tijd (ging / ben gegaan).", target: 'Gisteren ben ik gegaan'),
+        (rx: RegExp(r'\bik\s+loopt\b|\bwij\s+loopt\b'), orig: 'werkwoordsvervoeging', corr: 'ik loop / wij lopen', exp: "Let op de juiste persoonsvorm van het werkwoord.", target: 'Wij lopen samen'),
+      ],
+      'sv': [
+        (rx: RegExp(r'\bjag\s+har\s+\d+\s+år\b'), orig: 'jag har ... år', corr: 'jag är ... år', exp: "På svenska säger man 'Jag är 20 år'.", target: 'Jag är tjugo år'),
+        (rx: RegExp(r'\bigår\s+(jag\s+)?går\b|\bjag\s+går\s+igår\b'), orig: 'igår + presens', corr: 'igår gick jag', exp: "Använd preteritum ('gick', 'gjorde') med 'igår'.", target: 'Igår gick jag dit'),
+      ],
+      'id': [
+        (rx: RegExp(r'\bkemarin\b.*\bakan\b'), orig: 'kemarin ... akan', corr: 'kemarin saya sudah', exp: "Untuk waktu lampau ('kemarin'), gunakan 'sudah' bukan 'akan'.", target: 'Kemarin saya sudah pergi'),
+        (rx: RegExp(r'\bbesok\b.*\bsudah\b'), orig: 'besok ... sudah', corr: 'besok saya akan', exp: "Untuk masa depan ('besok'), gunakan 'akan' bukan 'sudah'.", target: 'Besok saya akan pergi'),
+      ],
+      'th': [
+        (rx: RegExp(r'เมื่อวาน.*จะ(ไป|ทำ|กิน)'), orig: 'เมื่อวาน...จะ', corr: 'เมื่อวานฉันไปมาแล้ว', exp: "สำหรับอดีต ('เมื่อวาน') ให้ใช้ 'ไปมาแล้ว' แทน 'จะไป'", target: 'เมื่อวานฉันไปมาแล้ว'),
+        (rx: RegExp(r'พรุ่งนี้.*มาแล้ว'), orig: 'พรุ่งนี้...มาแล้ว', corr: 'พรุ่งนี้ฉันจะไป', exp: "สำหรับอนาคต ('พรุ่งนี้') ให้ใช้ 'จะ...' แทน 'มาแล้ว'", target: 'พรุ่งนี้ฉันจะไป'),
+      ],
+      'vi': [
+        (rx: RegExp(r'(?:^|\s)hôm qua\s+.*\bsẽ(?=\s|[.,!?]|$)'), orig: 'hôm qua ... sẽ', corr: 'hôm qua tôi đã', exp: "Với 'hôm qua', hãy dùng thì quá khứ 'đã' thay cho 'sẽ'.", target: 'Hôm qua tôi đã đi'),
+        (rx: RegExp(r'(?:^|\s)ngày mai\s+.*đã(?=\s|[.,!?]|$)'), orig: 'ngày mai ... đã', corr: 'ngày mai tôi sẽ', exp: "Với 'ngày mai', hãy dùng thì tương lai 'sẽ' thay cho 'đã'.", target: 'Ngày mai tôi sẽ đi'),
+      ],
+    };
+
+    final matched = nonEnRules[bundle.code];
+    if (matched != null) {
+      final hit = _matchRegexRules(bundle.code == 'si' || bundle.code == 'ta' || bundle.code == 'hi' || bundle.code == 'ja' || bundle.code == 'zh' || bundle.code == 'ar' || bundle.code == 'th' ? trimmed : lower, matched);
+      if (hit != null) return hit;
     }
 
     return const OfflineGrammarMatch(hasCorrection: false);

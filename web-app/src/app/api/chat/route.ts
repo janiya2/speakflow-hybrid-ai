@@ -262,9 +262,9 @@ STRICT EVALUATION & CONVERSATION RULES:
      * In "spokenReply": respond warmly in ${language}, saying how to express that thought in ${language} and asking them to repeat it.
      * In "nextQuestion": ask a follow-up question in ${language}.
    - IF the learner spoke in ${language}:
-     * Inspect their ${language} grammar, phrasing, particles, and vocabulary.
-     * If there is an error in ${language}, set "hasCorrection": true, provide the ${language} fix in "correction", brief reason in "explanation", and a short practice chunk in "targetPhrase".
-     * If their ${language} was good, set "hasCorrection": false, and advance the roleplay conversation naturally.
+     * Inspect EVERY word for ${language} grammar, tense, particles, conjugations, prepositions, missing words, and phrasing errors.
+     * NEVER overlook an error or falsely praise broken grammar! Whenever there is ANY error in ${language}, set "hasCorrection": true, give the natural fix in "correction", a clear 1-sentence reason in "explanation", a short practice chunk in "targetPhrase", and explicitly state the correction in "spokenReply".
+     * Only set "hasCorrection": false when their ${language} sentence was accurate and natural, then advance the roleplay conversation naturally.
 2. ZERO REPETITIVE STOCK PHRASES:
    - NEVER use generic cliché openers like "That sounds very clear and well phrased!", "Interesting point!", "Sounds exciting!", or "That's great!".
    - React specifically to the exact words/intent in "${spokenText}" and stay 100% consistent with RECENT CONVERSATION HISTORY.

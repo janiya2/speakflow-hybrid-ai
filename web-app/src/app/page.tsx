@@ -36,7 +36,7 @@ import {
   buildVariedOpeningQuestion,
   initializeOnDeviceHybridModel
 } from "@/lib/hybrid-ai";
-import { resolveLanguageBundle, detectOfflineGrammarMistake } from "@/lib/language-pack-20";
+import { resolveLanguageBundle, detectOfflineGrammarMistake, endsWithIncompleteConnector } from "@/lib/language-pack-20";
 import { FULL_MOBILE_TOPICS_CATALOG } from "./topicsCatalog";
 import { FULL_VOCABULARY_CATALOG, FULL_GRAMMAR_CATALOG, VocabCatalogItem, GrammarCatalogItem } from "./vocabAndGrammarCatalog";
 import LandingPage from "@/components/LandingPage";
@@ -504,7 +504,7 @@ const DEFAULT_LANDING_CONFIG: LandingPageConfig = {
   flameImageUrl: "/images/flame-streak.png",
   bigBenImageUrl: "/images/lesson-london-travel.jpg",
   dashboardMockupUrl: "/images/dashboard-full-mockup.jpg",
-  apkDownloadUrl: "https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.10/speakflow-ai-v1.0.10.apk",
+  apkDownloadUrl: "https://github.com/janiya2/speakflow-hybrid-ai/releases/download/v1.0.11/speakflow-ai-v1.0.11.apk",
   playStoreUrl: "https://play.google.com/store/apps/details?id=com.innoxpert.speakflow",
   appStoreUrl: "https://apps.apple.com/app/speakflow-ai/id6470000000",
   webAppUrl: "http://localhost:3001",
@@ -4132,23 +4132,19 @@ export default function StudentWebApp() {
           const phraseToSubmit = combinedFinal || (liveWords.length >= 3 ? liveWords : "");
           if (phraseToSubmit) {
             if (speechDebounceTimerRef.current) clearTimeout(speechDebounceTimerRef.current);
-            const wordsForPause = phraseToSubmit.toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "").split(/\s+/).filter(Boolean);
-            const lastWord = wordsForPause[wordsForPause.length - 1] || "";
-            const trailingConnectors = new Set([
-              "like", "to", "the", "a", "an", "is", "are", "was", "were", "am", "be",
-              "want", "need", "have", "has", "had", "can", "could", "would", "should",
-              "will", "shall", "may", "might", "because", "but", "and", "or", "so", "if",
-              "when", "that", "which", "who", "what", "where", "how", "for", "of", "in",
-              "on", "at", "with", "from", "by", "as", "into", "about", "my", "your",
-              "his", "her", "our", "their", "this", "these", "those", "very", "really",
-            ]);
-            const hasNonSpacedScript = /[\u3040-\u30ff\u4e00-\u9fff\u0e00-\u0e7f]/.test(phraseToSubmit);
-            const isShortOrIncomplete =
-              (wordsForPause.length <= 2 && !(hasNonSpacedScript && phraseToSubmit.trim().length >= 8)) ||
-              trailingConnectors.has(lastWord);
+            const trimmedPhrase = phraseToSubmit.trim();
+            const wordsForPause = trimmedPhrase.toLowerCase().replace(/[.,/#!$%^&*;:{}=\-_`~()?"'「」『』、。！？\u060C\u061B\u061F\u0964]/g, "").split(/\s+/).filter(Boolean);
+            const hasTerminalPunct = /[.!?。！？।؟]$/.test(trimmedPhrase);
+            const hasNonSpacedScript = /[\u3040-\u30ff\u4e00-\u9fff\u0e00-\u0e7f]/.test(trimmedPhrase);
+            const endsIncomplete = endsWithIncompleteConnector(trimmedPhrase, langName);
+            const isShortOrIncomplete = hasNonSpacedScript
+              ? (trimmedPhrase.length < 6 || endsIncomplete)
+              : (wordsForPause.length <= 3 || endsIncomplete);
             const debounceMs = isShortOrIncomplete
-              ? (hasFinalPhrase ? 1350 : 1950)
-              : (hasFinalPhrase ? 850 : 1450);
+              ? (hasFinalPhrase ? 2200 : 2600)
+              : hasTerminalPunct
+              ? (hasFinalPhrase ? 950 : 1350)
+              : (hasFinalPhrase ? 1400 : 1950);
             speechDebounceTimerRef.current = setTimeout(() => {
               if (
                 isListeningIntentRef.current &&
