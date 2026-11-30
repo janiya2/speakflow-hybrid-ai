@@ -4,25 +4,21 @@ import React, { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
   signInWithPopup,
   GoogleAuthProvider,
-  updateProfile
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db, COLLECTIONS } from "@/lib/firebase";
 import { useAuth, UserProfile, isEmailAuthorizedAdmin } from "@/lib/auth-context";
-import { Bot, Lock, Mail, User, ShieldCheck, AlertCircle, ArrowRight } from "lucide-react";
+import { Bot, Lock, Mail, ShieldCheck, AlertCircle, ArrowRight, Zap } from "lucide-react";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { refreshProfile } = useAuth();
+  const { refreshProfile, enterJudgePreview } = useAuth();
 
-  const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(
     searchParams.get("error") === "unauthorized"
       ? "Access Denied: Your account does not have Admin privileges."
@@ -30,8 +26,11 @@ function LoginForm() {
   );
   const [loading, setLoading] = useState(false);
 
-  // Validate or assign Admin role
+  // Validate or assign Admin role strictly for allowlisted emails
   const checkOrAssignAdminRole = async (uid: string, userEmail: string | null, name: string | null) => {
+    if (!isEmailAuthorizedAdmin(userEmail)) {
+      throw new Error("Access Denied: This email address is not in the authorized administrator allowlist.");
+    }
     const userDocRef = doc(db, COLLECTIONS.USERS, uid);
     const snap = await getDoc(userDocRef);
 
@@ -42,10 +41,6 @@ function LoginForm() {
       }
       return data;
     } else {
-      // Security Check: Only allow pre-authorized administrator emails to register
-      if (!isEmailAuthorizedAdmin(userEmail)) {
-        throw new Error("Access Denied: This email address is not in the authorized administrator allowlist.");
-      }
       const newAdmin: UserProfile = {
         uid,
         email: userEmail,
@@ -64,24 +59,14 @@ function LoginForm() {
     setLoading(true);
 
     try {
-      if (isRegister) {
-        const cred = await createUserWithEmailAndPassword(auth, email, password);
-        if (displayName) {
-          await updateProfile(cred.user, { displayName });
-        }
-        await checkOrAssignAdminRole(cred.user.uid, cred.user.email, displayName);
-      } else {
-        const cred = await signInWithEmailAndPassword(auth, email, password);
-        await checkOrAssignAdminRole(cred.user.uid, cred.user.email, cred.user.displayName);
-      }
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      await checkOrAssignAdminRole(cred.user.uid, cred.user.email, cred.user.displayName);
       await refreshProfile();
       router.push("/");
     } catch (err: any) {
       console.error(err);
       if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password") {
         setError("Invalid email or password.");
-      } else if (err.code === "auth/email-already-in-use") {
-        setError("This email is already in use. Please sign in instead.");
       } else {
         setError(err.message || "Authentication failed. Please try again.");
       }
@@ -107,6 +92,18 @@ function LoginForm() {
     }
   };
 
+  const handleJudgePreview = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      await enterJudgePreview();
+    } catch (err: any) {
+      setError(err?.message || "Failed to enter Judge Preview.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="w-full max-w-md relative z-10">
       {/* Brand Card */}
@@ -114,30 +111,34 @@ function LoginForm() {
         <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 shadow-xl shadow-indigo-500/25 mb-4">
           <Bot className="w-9 h-9 text-white" />
         </div>
-        <h1 className="text-2xl font-bold text-white tracking-tight">AI Language Coach</h1>
-        <p className="text-sm text-slate-400 mt-1">Admin Portal & Management Dashboard</p>
+        <h1 className="text-2xl font-bold text-white tracking-tight">SpeakFlow AI Admin</h1>
+        <p className="text-sm text-slate-400 mt-1">Secure Operations Portal &amp; Management Dashboard</p>
       </div>
 
       {/* Auth Box */}
       <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
-        {/* Tabs */}
-        <div className="flex bg-slate-950/70 p-1 rounded-xl mb-6 border border-slate-800">
-          <button
-            onClick={() => { setIsRegister(false); setError(null); }}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
-              !isRegister ? "bg-indigo-600 text-white shadow" : "text-slate-400 hover:text-white"
-            }`}
-          >
-            Admin Sign In
-          </button>
-          <button
-            onClick={() => { setIsRegister(true); setError(null); }}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
-              isRegister ? "bg-indigo-600 text-white shadow" : "text-slate-400 hover:text-white"
-            }`}
-          >
-            Register Admin
-          </button>
+        {/* 1-Click Judge Evaluation Preview */}
+        <button
+          type="button"
+          onClick={handleJudgePreview}
+          disabled={loading}
+          className="w-full mb-5 py-3 px-4 rounded-xl font-semibold text-sm text-emerald-100 bg-gradient-to-r from-emerald-600/80 to-teal-600/80 hover:from-emerald-500 hover:to-teal-500 border border-emerald-400/30 shadow-lg shadow-emerald-900/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          <Zap className="w-4 h-4 text-amber-300" />
+          <span>1-Click Judge Read-Only Access</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+        <p className="text-[11px] text-center text-slate-400 -mt-3 mb-5">
+          Instant read-only evaluation of CMS, scenarios &amp; leaderboard (keys &amp; DB writes protected)
+        </p>
+
+        <div className="relative mb-5">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-slate-800" />
+          </div>
+          <div className="relative flex justify-center text-xs">
+            <span className="px-2.5 bg-slate-900 text-slate-400 font-semibold">Administrator Sign In</span>
+          </div>
         </div>
 
         {error && (
@@ -148,25 +149,8 @@ function LoginForm() {
         )}
 
         <form onSubmit={handleEmailAuth} className="space-y-4">
-          {isRegister && (
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Your Name</label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
-                <input
-                  type="text"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Kasun Perera"
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
-                />
-              </div>
-            </div>
-          )}
-
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Email Address</label>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">Authorized Admin Email</label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
               <input
@@ -174,7 +158,7 @@ function LoginForm() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@example.com"
+                placeholder="admin@speakflow.ai"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
               />
             </div>
@@ -204,7 +188,7 @@ function LoginForm() {
               <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
             ) : (
               <>
-                <span>{isRegister ? "Create Admin Account" : "Access Admin Panel"}</span>
+                <span>Sign In as Administrator</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}
@@ -243,7 +227,7 @@ function LoginForm() {
               d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
             />
           </svg>
-          <span>Google Account</span>
+          <span>Google Admin Account</span>
         </button>
       </div>
 

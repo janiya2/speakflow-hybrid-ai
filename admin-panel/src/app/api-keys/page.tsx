@@ -82,6 +82,12 @@ Follow these rules strictly:
 
   useEffect(() => {
     const fetchConfig = async () => {
+      if (!isAdmin) {
+        setGeminiApiKey("AIzaSy•••••••••••••••••••••••••••••• (Protected by Firestore Rules)");
+        setSelectedModel("gemini-3.5-flash");
+        setLoading(false);
+        return;
+      }
       try {
         const configDoc = await getDoc(doc(db, COLLECTIONS.SETTINGS, "ai_config"));
         if (configDoc.exists()) {
@@ -109,10 +115,17 @@ Follow these rules strictly:
     };
 
     fetchConfig();
-  }, []);
+  }, [isAdmin]);
 
   // Test Primary Key
   const handleTestConnection = async () => {
+    if (!isAdmin) {
+      setTestResult({
+        success: false,
+        errorMessage: "Read-Only Judge Preview: API key testing & edits require authorized Admin sign-in.",
+      });
+      return;
+    }
     const key = geminiApiKey.trim();
     if (!key) {
       setTestResult({
@@ -273,6 +286,13 @@ Follow these rules strictly:
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) {
+      setStatusMessage({
+        type: "error",
+        text: "Read-Only Judge Preview: Saving API keys requires authorized Administrator sign-in.",
+      });
+      return;
+    }
     setSaving(true);
     setStatusMessage(null);
 

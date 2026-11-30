@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { User, onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
+import { User, onAuthStateChanged, signInAnonymously, signOut as firebaseSignOut } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db, COLLECTIONS } from "./firebase";
 import { useRouter, usePathname } from "next/navigation";
@@ -19,9 +19,13 @@ interface AuthContextType {
   userProfile: UserProfile | null;
   loading: boolean;
   isAdmin: boolean;
+  isJudgePreview: boolean;
+  enterJudgePreview: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
+
+const JUDGE_PREVIEW_KEY = "speakflow_admin_judge_preview";
 
 // Authorized administrator email allowlist
 export const ADMIN_ALLOWLIST: string[] = [
@@ -42,6 +46,8 @@ const AuthContext = createContext<AuthContextType>({
   userProfile: null,
   loading: true,
   isAdmin: false,
+  isJudgePreview: false,
+  enterJudgePreview: async () => {},
   signOut: async () => {},
   refreshProfile: async () => {},
 });
@@ -49,6 +55,7 @@ const AuthContext = createContext<AuthContextType>({
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [isJudgePreview, setIsJudgePreview] = useState(false);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
@@ -68,7 +75,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const newProfile: UserProfile = {
           uid: firebaseUser.uid,
           email: firebaseUser.email,
-          displayName: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "User",
+          displayName: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || (firebaseUser.isAnonymous ? "Hackathon Judge" : "User"),
           role: isAuthorized ? "admin" : "user",
           createdAt: new Date().toISOString(),
         };
@@ -83,9 +90,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        if (sessionStorage.getItem(JUDGE_PREVIEW_KEY) === "1") {
+          setIsJudgePreview(true);
+        }
+      } catch {}
+    }
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      if (currentUser) {
+      if (currentUser && !currentUser.isAnonymous) {
         await fetchProfile(currentUser);
       } else {
         setUserProfile(null);
@@ -96,14 +110,39 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return () => unsubscribe();
   }, []);
 
+  const enterJudgePreview = async () => {
+    setIsJudgePreview(true);
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem(JUDGE_PREVIEW_KEY, "1");
+      } catch {}
+    }
+    try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+    } catch {
+      // Fallback gracefully to local read-only judge preview if anonymous auth is disabled
+    }
+    router.push("/");
+  };
+
   const refreshProfile = async () => {
-    if (user) {
+    if (user && !user.isAnonymous) {
       await fetchProfile(user);
     }
   };
 
   const signOut = async () => {
-    await firebaseSignOut(auth);
+    setIsJudgePreview(false);
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem(JUDGE_PREVIEW_KEY);
+      } catch {}
+    }
+    try {
+      await firebaseSignOut(auth);
+    } catch {}
     setUser(null);
     setUserProfile(null);
     router.push("/login");
@@ -111,8 +150,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const isAdmin =
     !!user &&
+    !user.isAnonymous &&
     userProfile?.role === "admin" &&
     isEmailAuthorizedAdmin(user.email);
+
+  const hasPortalAccess = isAdmin || isJudgePreview;
 
   const isAuthPage = pathname === "/login";
   const isStudentApp = pathname.startsWith("/app");
@@ -122,21 +164,22 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // Route protection
   useEffect(() => {
     if (!loading) {
-      // Don't restrict the student mobile app interface or public legal pages
       if (isStudentApp || isPublicLegalPage) return;
 
-      if (!user && !isAuthPage) {
-        router.push("/login");
-      } else if (user && userProfile && !isAdmin && !isAuthPage) {
-        router.push("/login?error=unauthorized");
+      if (!hasPortalAccess && !isAuthPage) {
+        if (user && !user.isAnonymous && userProfile && !isAdmin) {
+          router.push("/login?error=unauthorized");
+        } else {
+          router.push("/login");
+        }
       }
     }
-  }, [user, userProfile, loading, isAuthPage, isStudentApp, isPublicLegalPage, isAdmin, router]);
+  }, [user, userProfile, loading, isAuthPage, isStudentApp, isPublicLegalPage, isAdmin, hasPortalAccess, router]);
 
-  // Strict security gate: never render admin views or fire admin Firestore queries until admin role is verified
-  if (!isPublicRoute && (loading || !user || !isAdmin)) {
+  // Strict security gate: never render admin views until either real Admin or Judge Read-Only Preview is active
+  if (!isPublicRoute && (loading || !hasPortalAccess)) {
     return (
-      <AuthContext.Provider value={{ user, userProfile, loading, isAdmin, signOut, refreshProfile }}>
+      <AuthContext.Provider value={{ user, userProfile, loading, isAdmin, isJudgePreview, enterJudgePreview, signOut, refreshProfile }}>
         <div className="flex-1 min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6">
           <div className="max-w-sm w-full p-6 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-3 shadow-2xl">
             <div className="w-10 h-10 mx-auto border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
@@ -155,8 +198,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }
 
   return (
-    <AuthContext.Provider value={{ user, userProfile, loading, isAdmin, signOut, refreshProfile }}>
-      {children}
+    <AuthContext.Provider value={{ user, userProfile, loading, isAdmin, isJudgePreview, enterJudgePreview, signOut, refreshProfile }}>
+      <div className="flex-1 flex flex-col min-w-0">
+        {!isPublicRoute && isJudgePreview && !isAdmin && (
+          <div className="bg-amber-500/10 border-b border-amber-500/25 px-4 py-2 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              🔍 <strong>Judge Read-Only Preview Mode:</strong> Browsing public CMS, Topics &amp; Leaderboard telemetry. Database writes &amp; secret API keys remain protected by Firestore Admin Rules.
+            </span>
+            <button
+              onClick={signOut}
+              className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-semibold transition-colors"
+            >
+              Exit / Admin Sign In
+            </button>
+          </div>
+        )}
+        {children}
+      </div>
     </AuthContext.Provider>
   );
 };

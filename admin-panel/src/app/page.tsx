@@ -21,30 +21,39 @@ import {
 } from "lucide-react";
 
 export default function DashboardPage() {
-  const { userProfile } = useAuth();
+  const { userProfile, isAdmin } = useAuth();
   const [stats, setStats] = useState({
     topicsCount: 0,
     usersCount: 0,
     hasApiKey: false,
-    selectedModel: "gemini-2.0-flash",
+    selectedModel: "gemini-3.5-flash",
   });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadDashboardData = async () => {
       try {
-        // Fetch topics count
         const topicsSnap = await getDocs(collection(db, COLLECTIONS.TOPICS));
         const topicsCount = topicsSnap.size;
 
-        // Fetch users count
+        if (!isAdmin) {
+          // Read-Only Judge Preview: query only public-safe leaderboard telemetry
+          const lbSnap = await getDocs(collection(db, "lang_leaderboard"));
+          setStats({
+            topicsCount,
+            usersCount: lbSnap.size,
+            hasApiKey: true,
+            selectedModel: "gemini-3.5-flash",
+          });
+          return;
+        }
+
         const usersSnap = await getDocs(collection(db, COLLECTIONS.USERS));
         const usersCount = usersSnap.size;
 
-        // Fetch API config
         const aiConfigDoc = await getDoc(doc(db, COLLECTIONS.SETTINGS, "ai_config"));
         let hasApiKey = false;
-        let selectedModel = "gemini-2.0-flash";
+        let selectedModel = "gemini-3.5-flash";
         if (aiConfigDoc.exists()) {
           const data = aiConfigDoc.data();
           hasApiKey = Boolean(data.geminiApiKey && data.geminiApiKey.length > 20);
@@ -65,7 +74,7 @@ export default function DashboardPage() {
     };
 
     loadDashboardData();
-  }, []);
+  }, [isAdmin]);
 
   return (
     <div className="p-6 md:p-10 max-w-6xl mx-auto space-y-8">

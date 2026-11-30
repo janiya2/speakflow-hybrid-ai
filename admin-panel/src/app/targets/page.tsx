@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { db, COLLECTIONS } from "@/lib/firebase";
+import { useAuth } from "@/lib/auth-context";
 import {
   collection,
   doc,
@@ -58,6 +59,7 @@ interface StudentRank {
 }
 
 export default function TargetsPage() {
+  const { isAdmin } = useAuth();
   const [targets, setTargets] = useState<WeeklyTarget[]>([]);
   const [leaderboard, setLeaderboard] = useState<StudentRank[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,11 +80,44 @@ export default function TargetsPage() {
 
   useEffect(() => {
     fetchTargetsAndLeaderboard();
-  }, []);
+  }, [isAdmin]);
 
   const fetchTargetsAndLeaderboard = async () => {
     setLoading(true);
     try {
+      const defaultTarget: WeeklyTarget = {
+        id: "weekly_active_sprint",
+        title: "Weekly Fluency Sprint",
+        description: "Practice speaking minimum 10 minutes every day to unlock the Gold Fluency Champion Trophy!",
+        dailyMinutesGoal: 10,
+        weeklyMinutesGoal: 60,
+        minDaysActive: 5,
+        rewardBadge: "🏆 Gold Fluency Champion",
+        rewardPoints: 500,
+        isActive: true,
+      };
+
+      if (!isAdmin) {
+        setTargets([defaultTarget]);
+        const lbSnap = await getDocs(collection(db, "lang_leaderboard"));
+        const ranks: StudentRank[] = [];
+        lbSnap.forEach((d) => {
+          const data = d.data();
+          ranks.push({
+            userId: d.id,
+            userName: data.displayName || "SpeakFlow Learner",
+            userEmail: "protected@speakflow.ai",
+            totalMinutes: Number(data.totalMinutes) || 0,
+            averageScore: Number(data.averageScore) || 82,
+            callsCount: Number(data.callsCount) || 0,
+            streak: Number(data.streak) || 1,
+          });
+        });
+        ranks.sort((a, b) => b.totalMinutes - a.totalMinutes || b.averageScore - a.averageScore);
+        setLeaderboard(ranks);
+        return;
+      }
+
       // 1. Fetch Targets
       const targetsSnap = await getDocs(collection(db, COLLECTIONS.TARGETS));
       const targetList: WeeklyTarget[] = [];
@@ -92,17 +127,6 @@ export default function TargetsPage() {
 
       // Default target if none exist
       if (targetList.length === 0) {
-        const defaultTarget: WeeklyTarget = {
-          id: "weekly_active_sprint",
-          title: "Weekly Fluency Sprint",
-          description: "Practice speaking minimum 10 minutes every day to unlock the Gold Fluency Champion Trophy!",
-          dailyMinutesGoal: 10,
-          weeklyMinutesGoal: 60,
-          minDaysActive: 5,
-          rewardBadge: "🏆 Gold Fluency Champion",
-          rewardPoints: 500,
-          isActive: true,
-        };
         await setDoc(doc(db, COLLECTIONS.TARGETS, defaultTarget.id), {
           ...defaultTarget,
           createdAt: serverTimestamp(),
