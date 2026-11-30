@@ -24,9 +24,10 @@ void main() async {
         debugPrint('Auth persistence notice: $authErr');
       }
       try {
-        // Avoid Firestore Web 11.9.1 IndexedDB TargetState assertion (ID: ca9) across Flutter Web reloads
+        // Avoid Firestore Web 11.9.1 WebChannel TargetState assertion (ID: ca9 / b815)
         FirebaseFirestore.instance.settings = const Settings(
           persistenceEnabled: false,
+          webExperimentalForceLongPolling: true,
         );
       } catch (fsErr) {
         debugPrint('Firestore web settings notice: $fsErr');

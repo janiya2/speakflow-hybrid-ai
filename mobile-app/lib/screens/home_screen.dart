@@ -4262,11 +4262,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                 .snapshots()
                             : const Stream.empty(),
                         builder: (context, ownSessSnap) {
+                          final bool isAdminUser = user?.email != null &&
+                              const ['janithad2@gmail.com', 'admin@speakflow.ai']
+                                  .contains(user!.email!.toLowerCase().trim());
                           return StreamBuilder<QuerySnapshot>(
-                            stream: FirebaseFirestore.instance.collection('lang_sessions').limit(200).snapshots(),
+                            stream: isAdminUser
+                                ? FirebaseFirestore.instance.collection('lang_sessions').limit(200).snapshots()
+                                : const Stream.empty(),
                             builder: (context, sessSnap) {
                               return StreamBuilder<QuerySnapshot>(
-                                stream: FirebaseFirestore.instance.collection('lang_users').snapshots(),
+                                stream: isAdminUser
+                                    ? FirebaseFirestore.instance.collection('lang_users').snapshots()
+                                    : const Stream.empty(),
                                 builder: (context, usersSnap) {
                                   final List<_StudentRankData> ranks = _calculateRanks(
                                     sessSnap,
