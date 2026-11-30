@@ -669,7 +669,8 @@ export async function initializeOnDeviceHybridModel(
         if (nanoWarmupPromise) {
           await nanoWarmupPromise;
         }
-        return isNanoSessionWarm || isDeviceModelInitialized;
+        // Strictly report true ONLY if live on-device warm-up inference passed (separate from isDeviceModelInitialized)
+        return isNanoSessionWarm;
       }
     } catch (initErr: any) {
       const msg = String(initErr?.message || initErr || "");
@@ -884,13 +885,23 @@ Rules:
 - Keep spokenReply + nextQuestion conversational and under 24 words total in ${language}.
 JSON only: {"hasCorrection":boolean,"original":string,"correction":string,"explanation":string,"targetPhrase":string,"spokenReply":string,"nextQuestion":string}`;
 
-      // Always honor PREFER_ON_DEVICE in 'auto' mode so Turn 1 runs On-Device Nano whenever available
-      // (with automatic Cloud failover via Firebase AI Logic if Nano is unavailable or times out >8s)
+      // Always honor PREFER_ON_DEVICE in 'auto' mode; if Turn 1 arrives while background warm-up is still in flight,
+      // wait up to 1.8s at the completion gate so Nano runs warm ON_DEVICE (or falls back cleanly to Cloud).
       const mode = modeSetting === "cloud_only"
         ? InferenceMode.ONLY_IN_CLOUD
         : modeSetting === "nano_only"
         ? InferenceMode.ONLY_ON_DEVICE
         : InferenceMode.PREFER_ON_DEVICE;
+
+      if (mode === InferenceMode.PREFER_ON_DEVICE && !isNanoSessionWarm) {
+        const pendingWarmup = nanoWarmupPromise || deviceModelInitPromise;
+        if (pendingWarmup) {
+          await Promise.race([
+            pendingWarmup.catch(() => false),
+            new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1800)),
+          ]);
+        }
+      }
 
       const runFirebaseSdkCall = async (targetMode: InferenceMode, timeoutMs?: number, overrideModel?: string) => {
         const targetModel = getGenerativeModel(ai, {
