@@ -50,6 +50,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
   late FlutterTts _tts;
   AudioPlayer? _cloudAudioPlayer;
   bool _isUsingCloudAudio = false;
+  Completer<bool>? _cloudPlayStartCompleter;
   bool _isStartingListening = false;
   final GeminiVoiceService _geminiService = GeminiVoiceService();
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -75,7 +76,10 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     _isIdleVideoInitialized = false;
 
     try {
-      final controller = VideoPlayerController.asset(_coach.videoAsset);
+      final controller = VideoPlayerController.asset(
+        _coach.videoAsset,
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+      );
       _videoController = controller;
       controller.initialize().then((_) {
         if (mounted && _videoController == controller) {
@@ -104,7 +108,10 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
 
     if (_coach.idleVideoAsset != null) {
       try {
-        final idleController = VideoPlayerController.asset(_coach.idleVideoAsset!);
+        final idleController = VideoPlayerController.asset(
+          _coach.idleVideoAsset!,
+          videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+        );
         _idleVideoController = idleController;
         idleController.initialize().then((_) {
           if (mounted && _idleVideoController == idleController) {
@@ -205,8 +212,26 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
     _tts = FlutterTts();
     try {
       _cloudAudioPlayer = AudioPlayer();
+      _cloudAudioPlayer?.setReleaseMode(ReleaseMode.stop);
+      _cloudAudioPlayer?.setVolume(1.0);
+      if (!kIsWeb) {
+        _cloudAudioPlayer?.setAudioContext(
+          AudioContext(
+            android: const AudioContextAndroid(
+              isSpeakerphoneOn: false,
+              stayAwake: false,
+              contentType: AndroidContentType.speech,
+              usageType: AndroidUsageType.media,
+              audioFocus: AndroidAudioFocus.none,
+            ),
+          ),
+        );
+      }
       _cloudAudioPlayer?.onPlayerStateChanged.listen((state) {
         if (state == PlayerState.playing && mounted) {
+          if (_cloudPlayStartCompleter != null && !_cloudPlayStartCompleter!.isCompleted) {
+            _cloudPlayStartCompleter!.complete(true);
+          }
           _onBotSpeechStarted();
         }
       });
@@ -215,6 +240,9 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
           _isUsingCloudAudio = false;
           _onBotSpeechFinished();
         }
+      });
+      _cloudAudioPlayer?.onLog.listen((logMsg) {
+        debugPrint('CloudAudio log: $logMsg');
       });
     } catch (e) {
       debugPrint('AudioPlayer init error: $e');
@@ -1203,17 +1231,39 @@ class _LiveCallScreenState extends State<LiveCallScreen> with SingleTickerProvid
         _isUsingCloudAudio = false;
         return false;
       }
-      final rate = _coach.isFemale ? 1.05 : 0.98;
-      await _cloudAudioPlayer?.setPlaybackRate(rate);
-      await _cloudAudioPlayer?.play(BytesSource(resp.bodyBytes));
-      if (!mounted || _callEnded || genId != _speechGenId) {
+
+      final startCompleter = Completer<bool>();
+      _cloudPlayStartCompleter = startCompleter;
+
+      await _cloudAudioPlayer?.play(
+        BytesSource(resp.bodyBytes, mimeType: 'audio/mpeg'),
+        volume: 1.0,
+        ctx: kIsWeb
+            ? null
+            : AudioContext(
+                android: const AudioContextAndroid(
+                  isSpeakerphoneOn: false,
+                  stayAwake: false,
+                  contentType: AndroidContentType.speech,
+                  usageType: AndroidUsageType.media,
+                  audioFocus: AndroidAudioFocus.none,
+                ),
+              ),
+      );
+
+      final bool actuallyStarted = await startCompleter.future
+          .timeout(const Duration(milliseconds: 1800), onTimeout: () => false);
+      if (!actuallyStarted || !mounted || _callEnded || genId != _speechGenId) {
         await _cloudAudioPlayer?.stop();
         _isUsingCloudAudio = false;
         return false;
       }
       return true;
     } catch (e) {
-      debugPrint('Cloud Edge Neural TTS failover (<4.5s) to local TTS: $e');
+      debugPrint('Cloud Edge Neural TTS failover to local TTS: $e');
+      try {
+        await _cloudAudioPlayer?.stop();
+      } catch (_) {}
       _isUsingCloudAudio = false;
       return false;
     }
